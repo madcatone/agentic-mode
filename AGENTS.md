@@ -103,6 +103,14 @@ rc=0; grep -rn '{{' examples/minimal-cli || rc=$?; if [ "$rc" -eq 1 ]; then echo
 python3 tests/check_template_renders.py --selftest && python3 tests/check_template_renders.py
 ```
 
+- Check that `README.md` and `README-ZH.md` carry the same structure, numbers,
+  names, paths, links, and code (must exit 0). It cannot see a mistranslation
+  that keeps every anchor, so the wording still needs a read-back:
+
+```bash
+python3 tests/check_readme_parity.py --selftest && python3 tests/check_readme_parity.py
+```
+
 - Byte-compile the doc linter and lint its own playbook (must exit 0):
 
 ```bash
