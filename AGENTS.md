@@ -71,21 +71,11 @@ python3 checker/check_agentic_docs.py --config agentic-mode/config.json
 python3 checker/check_agentic_docs.py --config examples/minimal-cli/agentic-mode/config.json --root examples/minimal-cli
 ```
 
-- Run the checker fire-demo suite (must exit 0):
+- Run the checker fire-demo, review-eval, and sync fire-demo suites, one command per line (each must exit 0):
 
 ```bash
 sh tests/run_fire_demos.sh
-```
-
-- Run the review-eval demo suite (must exit 0):
-
-```bash
 sh tests/run_review_eval_demos.sh
-```
-
-- Run the sync fire-demo suite (must exit 0):
-
-```bash
 sh tests/run_sync_demos.sh
 ```
 
