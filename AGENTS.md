@@ -71,21 +71,11 @@ python3 checker/check_agentic_docs.py --config agentic-mode/config.json
 python3 checker/check_agentic_docs.py --config examples/minimal-cli/agentic-mode/config.json --root examples/minimal-cli
 ```
 
-- Run the checker fire-demo suite (must exit 0):
+- Run the checker fire-demo, review-eval, and sync fire-demo suites, one command per line (each must exit 0):
 
 ```bash
 sh tests/run_fire_demos.sh
-```
-
-- Run the review-eval demo suite (must exit 0):
-
-```bash
 sh tests/run_review_eval_demos.sh
-```
-
-- Run the sync fire-demo suite (must exit 0):
-
-```bash
 sh tests/run_sync_demos.sh
 ```
 
@@ -111,6 +101,14 @@ rc=0; grep -rn '{{' examples/minimal-cli || rc=$?; if [ "$rc" -eq 1 ]; then echo
 
 ```bash
 python3 tests/check_template_renders.py --selftest && python3 tests/check_template_renders.py
+```
+
+- Check that `README.md` and `README-ZH.md` carry the same structure, numbers,
+  names, paths, links, and code (must exit 0). It cannot see a mistranslation
+  that keeps every anchor, so the wording still needs a read-back:
+
+```bash
+python3 tests/check_readme_parity.py --selftest && python3 tests/check_readme_parity.py
 ```
 
 - Byte-compile the doc linter and lint its own playbook (must exit 0):
