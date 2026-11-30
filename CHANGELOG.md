@@ -42,7 +42,7 @@ the tag date.
   anchor, so the wording still needs a read-back.
 - A target with no entry point, such as a `docs-only` repo that is pages
   only. Phase A question 6 answers `none` and `checks.entrypoints` is empty.
-  Each REQUIREMENTS row is one promise a page makes to the reader. RUNBOOK,
+  Each REQUIREMENTS row is one commitment a page makes to the reader. RUNBOOK,
   doctrine, VALIDATION, and the templates state the shape. The config schema
   and the checker are unchanged.
 - Checker: opt-in `checks.require_resident_docs`, off by default. When it
@@ -58,15 +58,13 @@ the tag date.
   `unresolved` instead of crashing. The skill states every pointer-target
   status, including `broken_symlink` and `unreadable`, and judges write
   and apply approval in the conversation language.
-- The two sweep commands in `AGENTS.md` failed in zsh. They stored the exit
-  code in `status`, which zsh makes read-only. They use `rc` now, in seven
-  places, CI included.
 - A bootstrap, an Adopt, or a profile upgrade that follows RUNBOOK,
   doctrine, and templates literally no longer needs guesses. Every gate
   clause says where it runs. Phase A states what goes into the config.
-  Phase B has six general rules, for placeholders, sample rows, bilingual
-  rendering, template comments, and gate timing. The read-back is Phase C
-  step 5 and may be recorded as not run.
+  Phase B gains seven general rules, on a placeholder with no value, a
+  target with no entry point, sample lines, descriptive slots, bilingual
+  rendering, template comments, and when a gate runs. The read-back is
+  Phase C step 5 and may be recorded as not run.
 
 ### Changed
 
@@ -98,9 +96,8 @@ the tag date.
   `examples/minimal-cli` is re-ported from them.
 - RUNBOOK and the worked example follow the code again. Three stale
   sentences are corrected. They cover the checker's scan scope, where the
-  CI gate sits, and whether a config may be `null`. The example's index,
-  SELF-TEST, and WORKFLOW are re-ported from the v2 templates. The upgrade
-  procedure covers every file with a `Template-Source` marker.
+  CI gate sits, and whether a config may be `null`. The upgrade procedure
+  covers every file with a `Template-Source` marker.
 - `README.md` gains three conditions that `README-ZH.md` already stated,
   because each one matches the plugin's code. `README-ZH.md` fixes its
   mistranslations and uses one wording for each of 22 recurring terms.
