@@ -6,6 +6,9 @@ Sections pair by position and units pair by position inside a section, so one
 missing unit shows up as a run of mismatches rather than silence. Each pair is
 compared on shape and on the anchors a reader could look up: inline code, link
 targets, numbers stated in words or digits, acronyms, HTML tags, fenced code.
+A pair of section titles goes through the same scans, compared by those anchors
+and never by wording, each title being in its own language. A difference in a
+title is always unlisted: EXCEPTIONS covers units alone.
 
 One normalization runs before the scans, silent by design. Within a pair, the
 cross-links in the standard form, written exactly [other file](other file) and
@@ -14,6 +17,15 @@ is cut from both sides, a space left in its place. A cross-link in any other
 form stays in the text, compared and reported like any other text, and so does
 a standard one left unpaired. Inline code is compared as written, full path
 against full path.
+
+An in-page link, one whose target starts with "#", is compared by where it
+lands. Its fragment is looked up, without regard to case, among the anchors of
+the titles of its own file, each derived from the title as written the way
+github-slugger 2.0.0 derives one: lower case, every character dropped that it
+drops, each space a hyphen, a repeat numbered -1, -2. The two files must land in
+the same section, whichever language each title is in. Only a link in prose is
+placed. One in inline code, a code block or an HTML comment is not a link to the
+reader and is keyed "#" alone, an in-page link and nothing more.
 
 What still differs and is meant to be is listed in EXCEPTIONS, one entry per
 difference, each pinned to text found in exactly one EN unit and carrying its
@@ -25,11 +37,42 @@ gone, or that sits in more than one unit, is reported whatever the structure.
 Anything else that differs fails the gate too. Bold counts are reported but not
 gated, because emphasis is not information.
 
-Known limits. Section titles are compared by level and count only, never by
-wording. An in-page link, one whose target starts with "#", is compared only as
-an in-page link, not by anchor name. Prose wording is out of scope: this gate
-compares only what a reader can look up. A mistranslation that keeps every
-anchor passes it, so the wording still needs a read-back by a reader.
+Known limits. A fragment that names no title of its own file, one that points at
+an explicit id for example, has no landing section and is compared only as an
+in-page link: a link moved to another such fragment passes. A fragment is not
+percent-decoded, so #%E8 lands nowhere, and it is scanned like the rest of the
+text, so #API against #api fails as an acronym where both land on the same title.
+An anchor is taken from the title as written, so an HTML tag, an entity or a link
+inside a title stays in it: a link to such a title lands nowhere, which fails on
+one side and passes on both. A setext title, underlined rather than marked with
+#, is no title, so a link to it lands nowhere. Code the parser does not tell from
+prose has its links placed: a code span of two backticks around a shorter one, a
+block indented by four spaces, an HTML comment from a blank line in it on. The
+same one in both files fails when it names a title of one alone. A reference-style
+link, [text][ref] with its target on a line of its own, is not read, in a unit or
+in a title, so a moved one passes. An acronym written tight against another word
+character, 用CLI for 用 CLI, is not counted, in a unit or in a title, so one added
+that way on one side passes, and a title or unit that writes it tight fails
+against one that writes it with a space. A count of one written 一 is dropped,
+and so is 十分 wherever it shows, so Part 1 against 第一部分 and 20-minute against
+二十分鐘 fail as numbers, in a unit or in a title. Prose wording is out of scope:
+this gate compares only what a reader can look up. A mistranslation that keeps
+every anchor passes it, so the wording still needs a read-back by a reader.
+
+The character rule is github-slugger 2.0.0's for every character assigned by
+Unicode 13, the tables that library was built on. A character assigned since
+follows this Python's tables, so a title in a newer script gets another anchor
+than the library gives, and the same pair can land differently on two Pythons.
+
+Five limits of the older scans hold in a title as in a unit. In a fenced code
+block, what follows ` #` on a line, the spaces at a line's end and the fence's
+own lines are not compared, while a comment that starts a line in its first
+column is compared like any other code. A count stated in words is read only up
+to ninety-nine and 九十九, so a hundred against 一百 passes, and so does twenty
+against 一百二十. A link whose title sits in single quotes, or whose text holds
+a ], is not read, so its target moved in one file passes. How deep a list item
+sits under another is not compared. A title marked with # but indented is no
+title, as a setext one is not, so a link to it lands nowhere.
 
 usage: python3 tests/check_readme_parity.py             print the report, exit 1 on any unlisted difference
        python3 tests/check_readme_parity.py --selftest  seed one known-bad change per check into a miniature
@@ -44,6 +87,7 @@ import pathlib
 import re
 import sys
 import tempfile
+import unicodedata
 from typing import NamedTuple, Optional
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
@@ -254,6 +298,37 @@ def parse(path):
     return lines, sections
 
 
+# What the anchor rule keeps besides letters: marks, decimal digits, letter numbers and connector
+# punctuation, the underscore included. Everything else goes but the hyphen and the space, except
+# the circled and squared Latin letters, which count as letters without a letter category.
+KEPT = ("Mn", "Mc", "Me", "Nd", "Nl", "Pc")
+LETTERLIKE = (range(0x24B6, 0x24EA), range(0x1F130, 0x1F14A), range(0x1F150, 0x1F16A), range(0x1F170, 0x1F18A))
+
+
+def anchors(sections):
+    """The in-page anchor of each section's title, by section index and None for the preamble. It
+    is derived as github-slugger 2.0.0 derives one: lower case, every character dropped that it
+    drops, each space a hyphen, and a repeat numbered -1, -2 until the anchor is one not issued
+    yet, so that a title spelled like an earlier repeat's anchor, Foo-1 after two Foo, gets its
+    own number. A character assigned after Unicode 13 follows this Python's tables."""
+    out, issued = [], set()
+    for section in sections[1:]:
+        base = "".join(c for c in section["title"].lower()
+                       if c in " -" or c.isalpha() or unicodedata.category(c) in KEPT
+                       or any(ord(c) in span for span in LETTERLIKE)).replace(" ", "-")
+        slug, number = base, 0
+        while slug in issued:
+            number += 1
+            slug = f"{base}-{number}"
+        issued.add(slug)
+        out.append(slug)
+    return [None] + out
+
+
+def title_unit(section):
+    return {"kind": "title", "lines": [(section["start"], section["title"])], "marker": None, "cells": None}
+
+
 def shape(unit):
     return unit["kind"], unit["marker"], unit["cells"]
 
@@ -324,7 +399,30 @@ def uncrossed(en_lines, zh_lines, en_name, zh_name):
     return without_spans(en_lines, en_links[:paired]), without_spans(zh_lines, zh_links[:paired])
 
 
-def unit_differences(en, zh, en_name, zh_name):
+def landing(target, targets):
+    """Where an in-page link target lands, given the anchors of the file's own titles: #S and the
+    index of the section its fragment names, or #? when it names no title of that file, a bare #
+    included, so that such a link is compared only as an in-page link. A fragment matches without
+    regard to case, as github.com does when it follows an in-page link."""
+    fragment = target[1:].lower()
+    return f"#S{targets.index(fragment)}" if fragment and fragment in targets else "#?"
+
+
+def links(unit, raw, targets):
+    """The link targets of raw, each an in-page link in prose keyed by where it lands. One in inline
+    code, an HTML comment or the code block of the unit is not a link to the reader and is keyed "#"
+    alone: the two files repeat such text as it is, and placed it would land in two places."""
+    hidden = " " * len(raw) if unit["kind"] == "code" else masked(raw)
+    out = collections.Counter()
+    for match in re.finditer(LINK, raw):
+        target = match.group(1)
+        if target.startswith("#"):
+            target = landing(target, targets) if hidden[match.start()] != " " else "#"
+        out[target] += 1
+    return out
+
+
+def unit_differences(en, zh, en_name, zh_name, en_anchors, zh_anchors):
     """The differences between one paired EN and ZH unit: those that gate, then the emphasis ones."""
     gated, emphasis = [], []
     if shape(en) != shape(zh):
@@ -342,8 +440,10 @@ def unit_differences(en, zh, en_name, zh_name):
     en_inline, zh_inline = count(en_raw, INLINE_CODE), count(zh_raw, INLINE_CODE)
     if en_inline != zh_inline:
         gated.append(counted("inline-code", en_inline, zh_inline))
+    left, right = links(en, en_raw, en_anchors), links(zh, zh_raw, zh_anchors)
+    if left != right:
+        gated.append(counted("link", left, right))
     checks = (
-        ("link", LINK, en_raw, zh_raw, 1, lambda target: "#" if target.startswith("#") else target),
         ("acronym", ACRONYM, en_text, zh_text, 0, lambda token: token.rstrip("s").lower()),
         ("tag", TAG, en_raw, zh_raw, 0, None),
     )
@@ -385,6 +485,7 @@ def report(root):
     en_path, zh_path = root / "README.md", root / "README-ZH.md"
     en_lines, en_sections = parse(en_path)
     zh_lines, zh_sections = parse(zh_path)
+    en_anchors, zh_anchors = anchors(en_sections), anchors(zh_sections)
     issues = []
     if [s["level"] for s in en_sections] != [s["level"] for s in zh_sections]:
         issues.append(Issue(None, None, None, "outline: heading level sequence differs", None))
@@ -401,6 +502,14 @@ def report(root):
         en_units, zh_units = en_sections[index]["units"], zh_sections[index]["units"]
         en_start = en_units[0]["lines"][0][0] if en_units else en_sections[index]["start"]
         zh_start = zh_units[0]["lines"][0][0] if zh_units else zh_sections[index]["start"]
+        # Never listed: EXCEPTIONS pin EN unit text.
+        en_section, zh_section = en_sections[index], zh_sections[index]
+        if index:
+            titles, bold = unit_differences(title_unit(en_section), title_unit(zh_section),
+                                            en_path.name, zh_path.name, en_anchors, zh_anchors)
+            issues.extend(Issue(index, en_section["start"], zh_section["start"], diff.text, None)
+                          for diff in titles)
+            emphasis.extend((index, en_section["start"], zh_section["start"], line) for line in bold)
         if len(en_units) != len(zh_units):
             issues.append(Issue(index, en_start, zh_start,
                                 f"unit count: EN {len(en_units)} | ZH {len(zh_units)}", None))
@@ -410,7 +519,7 @@ def report(root):
             for number, entry in enumerate(EXCEPTIONS):
                 if entry.pin in en_text:
                     pin_spots[number] = (index, en_line, zh_line)
-            gated, bold = unit_differences(en, zh, en_path.name, zh_path.name)
+            gated, bold = unit_differences(en, zh, en_path.name, zh_path.name, en_anchors, zh_anchors)
             for diff in gated:
                 number = listed(diff, en_text, pin_lines)
                 if number is not None:
@@ -446,13 +555,23 @@ def report(root):
 # difference each EXCEPTIONS entry pins, a cross-link in the standard form on each side, and one of
 # each anchor the checks count, an HTML tag included. Each cross-link sits tight between the same
 # two anchors in both files, in opposite order: a cut off by one, on one side or on both at once,
-# eats a different anchor from each file, and the control reports it.
+# eats a different anchor from each file, and the control reports it. The H1s and the fifth
+# section's titles are worded in two languages, so the control proves a title is compared by its
+# anchors alone. The same in-page link sits in inline code and in a code block on both sides, and a
+# comment on each side holds one in its own language: none of the three is a link to the reader.
+# The control proves the first two are not placed and the comments are not keyed by their
+# fragment; the seed in-page-link-in-comment proves the comments are not placed. The last section
+# pairs a title of one emoji, whose anchor is empty, with a title of one word, and both link to
+# the bare #, which must land nowhere.
 HEAD_EN = ("# Selftest head\n\n"
            "Intro with `code`, a [link](docs/a.md), Forty-five things, **bold** text,<br>ID and one.\n"
            "A four-role kit of third-party code with a [wrapped\nlink](docs/w.md) and `s7`[README-ZH.md]"
-           "(README-ZH.md)`e8`.\n\n")
-LIST_EN = ("## Selftest list\n\n"
-           "- Alpha item two\n- Beta item three\n\n```sh\necho hello   # comment\n```\n\n")
+           "(README-ZH.md)`e8`.\n\n"
+           "In code `[x](#selftest-head)`, not a link.\n\n"
+           "<!-- keep [the head](#selftest-head) in sync -->\n\n")
+LIST_EN = ("## Self-test list\n\n"
+           "- Alpha item two\n- Beta item three\n\n```sh\necho hello   # comment\necho \"[x](#selftest-head)\""
+           "\n```\n\n")
 STABLE_EN = ("## Selftest stable\n\n"
              "Stable IDs for every behavior: the notes all cite them. The ID\n"
              "`PREFIX-001` names the first. Also API and MR.\n\n")
@@ -463,11 +582,14 @@ RESYNC_EN = ("## Selftest resync\n\n"
              "(Traditional Chinese:\n"
              "[`new-skills-zh.md`](adapters/claude-code/plugins/pstack/docs/new-skills-zh.md)).\n"
              "Upstream commit `9e278fe4d4ecd8bfe98b1b79bf4be662efb338cc`.\n")
-HEAD_ZH = ("# Selftest head\n\n"
+HEAD_ZH = ("# ①自測開頭\n\n"
            "Intro with `code`, a [link](docs/a.md), 45 個東西、**bold** text,<br>ID and one。\n"
-           "四角色 kit、第三方程式碼，與一個[換行的\n連結](docs/w.md) 和 `e8`[README.md](README.md)`s7`。\n\n")
-LIST_ZH = ("## Selftest list\n\n"
-           "- Alpha item 二\n- Beta item 三\n\n```sh\necho hello   # comment\n```\n\n")
+           "四角色 kit、第三方程式碼，與一個[換行的\n連結](docs/w.md) 和 `e8`[README.md](README.md)`s7`。\n\n"
+           "程式碼裡的 `[x](#selftest-head)`，不是連結。\n\n"
+           "<!-- 讓[標題](#自測開頭)保持同步 -->\n\n")
+LIST_ZH = ("## Self-test list\n\n"
+           "- Alpha item 二\n- Beta item 三\n\n```sh\necho hello   # comment\necho \"[x](#selftest-head)\""
+           "\n```\n\n")
 STABLE_ZH = ("## Selftest stable\n\n"
              "穩定 ID：每個行為的 `PREFIX-001` 編號，notes 全都引用。也有 API 和 MR。\n\n")
 RESYNC_ZH = ("## Selftest resync\n\n"
@@ -477,8 +599,26 @@ RESYNC_ZH = ("## Selftest resync\n\n"
              "（Traditional Chinese：\n"
              "[`new-skills.md`](adapters/claude-code/plugins/pstack/docs/new-skills.md)）。\n"
              "上游 commit `9e278fe4d4ecd8bfe98b1b79bf4be662efb338cc`。\n")
-MINIATURE = {"EN": HEAD_EN + LIST_EN + STABLE_EN + RESYNC_EN,
-             "ZH": HEAD_ZH + LIST_ZH + STABLE_ZH + RESYNC_ZH}
+TITLES_EN = ("## Three titles hold `t1` 0.9, an ID, a <br> and a [link](docs/b.md) to [it](#selftest-head)\n\n"
+             "Titles are compared by anchor only, see [the head](#selftest-head) and [again](#selftest-head).\n\n")
+TITLES_ZH = ("## 三個標題放 `t1` 0.9、一個 ID、一個 <br> 與一個[連結](docs/b.md)到[它](#自測開頭)\n\n"
+             "標題只比錨點，見[開頭](#自測開頭)與[再見](#自測開頭)。\n\n")
+REPEAT_EN = ("## Self-test list\n\n"
+             "Another list by that name, see [it](#self-test-list-1).\n\n"
+             "## Self-test list-1\n\n"
+             "A title spelled like an anchor already issued, see [it](#self-test-list-1-1).\n\n"
+             "## Self-test list\n\n"
+             "One more, see [that](#self-test-list-2).\n\n")
+REPEAT_ZH = ("## Self-test list\n\n"
+             "另一個同名清單，見[它](#self-test-list-1)。\n\n"
+             "## Self-test list-1\n\n"
+             "標題寫得像另一個清單的錨點，見[它](#self-test-list-1-1)。\n\n"
+             "## Self-test list\n\n"
+             "再一個，見[那個](#self-test-list-2)。\n\n")
+TOP_EN = ("## Rocket\n\n[Top](#).\n\n")
+TOP_ZH = ("## 🚀\n\n[頂端](#)。\n\n")
+MINIATURE = {"EN": HEAD_EN + LIST_EN + STABLE_EN + RESYNC_EN + TITLES_EN + REPEAT_EN + TOP_EN,
+             "ZH": HEAD_ZH + LIST_ZH + STABLE_ZH + RESYNC_ZH + TITLES_ZH + REPEAT_ZH + TOP_ZH}
 
 
 UNLISTED, EMPHASIS = "unlisted", "emphasis"
@@ -566,6 +706,31 @@ SEEDS = [
     Seed("tag", "EN", "Forty-five things", "Forty-five <br> things", Expect(UNLISTED, "tag:")),
     Seed("section-shifted", "EN", "## Selftest stable\n\n", "## Selftest added\n\nA unit.\n\n## Selftest stable\n\n",
          Expect(UNLISTED, "outline: section count", absent="exception:")),
+    Seed("title-inline-code", "ZH", "三個標題放 `t1`", "三個標題放 `t2`", Expect(UNLISTED, "inline-code:", placed=True)),
+    Seed("title-digits", "ZH", "`t1` 0.9、", "`t1` 0.10、", Expect(UNLISTED, "number-words:")),
+    Seed("title-number-word", "EN", "## Three titles", "## Four titles", Expect(UNLISTED, "number-words:")),
+    Seed("title-number-word-zh", "ZH", "三個標題放", "四個標題放", Expect(UNLISTED, "number-words:")),
+    Seed("title-acronym", "EN", "an ID, a", "an ox, a", Expect(UNLISTED, "acronym:")),
+    Seed("title-tag", "ZH", "一個 <br>", "一個", Expect(UNLISTED, "tag:")),
+    Seed("title-link-target", "ZH", "[連結](docs/b.md)", "[連結](docs/c.md)", Expect(UNLISTED, "link:")),
+    Seed("title-in-page-link", "ZH", "到[它](#自測開頭)", "到[它](#self-test-list)", Expect(UNLISTED, "link:", holds="'#S2': 1")),
+    Seed("title-h1", "EN", "# Selftest head", "# Selftest head 2", Expect(UNLISTED, "number-words:")),
+    Seed("title-bold", "ZH", "## 三個標題放", "## **三個標題放**", Expect(EMPHASIS, "bold:")),
+    Seed("in-page-link-section", "ZH", "見[開頭](#自測開頭)", "見[開頭](#selftest-resync)", Expect(UNLISTED, "link:", holds="'#S4': 1")),
+    Seed("in-page-link-no-title", "ZH", "見[開頭](#自測開頭)", "見[開頭](#無此標題)", Expect(UNLISTED, "link:", holds="#?")),
+    Seed("in-page-link-prefix", "ZH", "見[開頭](#自測開頭)", "見[開頭](#自測)", Expect(UNLISTED, "link:", holds="#?")),
+    Seed("in-page-link-suffix", "ZH", "見[開頭](#自測開頭)", "見[開頭](#開頭)", Expect(UNLISTED, "link:", holds="#?")),
+    Seed("in-page-link-empty", "ZH", "見[開頭](#自測開頭)", "見[開頭](#)", Expect(UNLISTED, "link:", holds="#?")),
+    Seed("in-page-link-case", "EN", "see [the head](#selftest-head)", "see [the head](#Selftest-Head)", SILENT),
+    Seed("in-page-link-nowhere-both", "EN", "see [the head](#selftest-head)", "see [the head](#no-such-title)", SILENT,
+         also=("ZH", "見[開頭](#自測開頭)", "見[開頭](#無此標題)")),
+    Seed("in-page-link-repeat", "EN", "(#self-test-list-1)", "(#self-test-list)", Expect(UNLISTED, "link:", holds="'#S6': 1")),
+    Seed("in-page-link-third", "EN", "(#self-test-list-2)", "(#self-test-list-1)", Expect(UNLISTED, "link:", holds="'#S8': 1")),
+    Seed("in-page-link-literal-repeat", "EN", "[it](#self-test-list-1-1)", "[it](#self-test-list-1)", Expect(UNLISTED, "link:", holds="'#S7': 1")),
+    Seed("in-page-link-twice", "EN", " [again](#selftest-head)", "", Expect(UNLISTED, "link:")),
+    Seed("in-page-link-in-comment", "EN", "[the head](#selftest-head) in sync",
+         "[the stable](#selftest-stable) in sync", SILENT),
+    Seed("in-page-link-repeat-past", "EN", "(#self-test-list-2)", "(#self-test-list-3)", Expect(UNLISTED, "link:", holds="#?")),
 ]
 
 
@@ -643,6 +808,24 @@ def selftest():
         except FileNotFoundError:
             refused = True
         ok("missing-file", refused, "reported a result")
+        # The anchor rule against github-slugger 2.0.0, one title for each kind of character it
+        # treats apart, then repeats, one spelled like the anchor of an earlier repeat.
+        rule = [("Back-of-the-envelope calculations", "back-of-the-envelope-calculations"),
+                ("轉接層（adapters）", "轉接層adapters"), ("0.15.48 resync", "01548-resync"),
+                ("A & B", "a--b"), ("① 概述", "-概述"),
+                ("Ⅻ part 7", "ⅻ-part-7"), ("x — y", "x--y"),
+                ("🚀 launch", "-launch"), ("te\u0301st", "te\u0301st"),
+                ("a\u0903b", "a\u0903b"), ("a\u0488b", "a\u0488b"),
+                ("__dirname", "__dirname"), ("Ⓐ b", "ⓐ-b"),
+                ("🄰 b", "🄰-b"), ("🅐 b", "🅐-b"),
+                ("🅰 b", "🅰-b"), ("🅊 b", "-b")]
+        titles = [title for title, _ in rule] + ["Foo", "Foo", "Foo-1", "Foo"]
+        sections = [{"title": "(preamble)", "level": 0}] + [{"title": title, "level": 2} for title in titles]
+        expected = [anchor for _, anchor in rule] + ["foo", "foo-1", "foo-1-1", "foo-2"]
+        wrong = [(title, got, want) for title, got, want in zip(titles, anchors(sections)[1:], expected)
+                 if got != want]
+        ok("anchor-rule", not wrong,
+           "; ".join(f"{title!r} gave {got!r}, not {want!r}" for title, got, want in wrong[:3]))
     for failure in fails:
         print("FAIL " + failure, file=sys.stderr)
     print(f"check_readme_parity selftest: {passed} of {passed + len(fails)} checks passed")
