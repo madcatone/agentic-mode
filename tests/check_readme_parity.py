@@ -59,6 +59,21 @@ and so is 十分 wherever it shows, so Part 1 against 第一部分 and 20-minute
 this gate compares only what a reader can look up. A mistranslation that keeps
 every anchor passes it, so the wording still needs a read-back by a reader.
 
+The character rule is github-slugger 2.0.0's for every character assigned by
+Unicode 13, the tables that library was built on. A character assigned since
+follows this Python's tables, so a title in a newer script gets another anchor
+than the library gives, and the same pair can land differently on two Pythons.
+
+Five limits of the older scans hold in a title as in a unit. In a fenced code
+block, what follows ` #` on a line, the spaces at a line's end and the fence's
+own lines are not compared, while a comment that starts a line in its first
+column is compared like any other code. A count stated in words is read only up
+to ninety-nine and 九十九, so a hundred against 一百 passes, and so does twenty
+against 一百二十. A link whose title sits in single quotes, or whose text holds
+a ], is not read, so its target moved in one file passes. How deep a list item
+sits under another is not compared. A title marked with # but indented is no
+title, as a setext one is not, so a link to it lands nowhere.
+
 usage: python3 tests/check_readme_parity.py             print the report, exit 1 on any unlisted difference
        python3 tests/check_readme_parity.py --selftest  seed one known-bad change per check into a miniature
                                                         pair of READMEs, exit 1 if one goes unreported
@@ -295,7 +310,7 @@ def anchors(sections):
     is derived as github-slugger 2.0.0 derives one: lower case, every character dropped that it
     drops, each space a hyphen, and a repeat numbered -1, -2 until the anchor is one not issued
     yet, so that a title spelled like an earlier repeat's anchor, Foo-1 after two Foo, gets its
-    own number."""
+    own number. A character assigned after Unicode 13 follows this Python's tables."""
     out, issued = [], set()
     for section in sections[1:]:
         base = "".join(c for c in section["title"].lower()
