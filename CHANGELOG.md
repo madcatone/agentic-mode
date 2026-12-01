@@ -6,6 +6,8 @@ the tag date.
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-12-01
+
 ### Added
 
 - `global-claude` plugin (self-canonical, under
@@ -17,6 +19,36 @@ the tag date.
   written only after an explicit yes. An existing file is reviewed and edited
   only when the user approves a diff. `scripts/detect_global_claude.py` is a
   read-only standard-library detector with `--selftest`.
+- Doc-set profiles (Lite, Standard, Full). RUNBOOK question 2 asks for the
+  profile, and Phase B follows it. Five templates (AGENTIC-MODE, AGENTS,
+  README, REQUIREMENTS, SELF-TEST) carry guarded regions,
+  `{{IF <PLACEHOLDER>}} ... {{ELSE}} ... {{END IF}}`, for a doc the profile
+  leaves out. The doctrine section "Conditional Text in Templates" is the
+  only source of the syntax. RUNBOOK gains "Upgrading the doc-set profile".
+- Template render check, `tests/check_template_renders.py`. It renders the
+  11 Markdown templates under `templates/` in the eight states of the three
+  optional docs. It checks that every guarded region closes. It also checks
+  that an optional path stays inside the first branch of its own region.
+  With `--target` it proves the regions of a rendered target. It is a
+  Development Command and a CI step. The `agentic-bootstrap` plugin ships it
+  as `scripts/check_template_renders.py`, so a target upgraded through the
+  plugin can run `--target`. RUNBOOK "Upgrading the doc-set profile" step 4
+  points at it.
+- README parity gate, `tests/check_readme_parity.py`. It pairs the sections
+  and units of `README.md` and `README-ZH.md` and compares inline code, link
+  targets, numbers, acronyms, HTML tags, fenced code, the anchors of section
+  titles, and the section an in-page link lands in. It is a Development
+  Command and a CI step. It cannot see a mistranslation that keeps every
+  anchor, so the wording still needs a read-back.
+- A target with no entry point, such as a `docs-only` repo that is pages
+  only. Phase A question 6 answers `none` and `checks.entrypoints` is empty.
+  Each REQUIREMENTS row is one commitment a page makes to the reader. RUNBOOK,
+  doctrine, VALIDATION, and the templates state the shape. The config schema
+  and the checker are unchanged.
+- Checker: opt-in `checks.require_resident_docs`, off by default. When it
+  is on, `docs.index`, `docs.readme`, and `docs.agents` must be paths and
+  `SELF-TEST.md` must sit beside the config. The fire demos grow from 48 to
+  57.
 
 ### Fixed
 
@@ -26,8 +58,16 @@ the tag date.
   `unresolved` instead of crashing. The skill states every pointer-target
   status, including `broken_symlink` and `unreadable`, and judges write
   and apply approval in the conversation language.
+- A bootstrap, an Adopt, or a profile upgrade that follows RUNBOOK,
+  doctrine, and templates literally no longer needs guesses. Every gate
+  clause says where it runs. Phase A states what goes into the config.
+  Phase B gains seven general rules, on a placeholder with no value, a
+  target with no entry point, sample lines, descriptive slots, bilingual
+  rendering, template comments, and when a gate runs. The read-back is
+  Phase C step 5 and may be recorded as not run.
 
 ### Changed
+
 - `pstack` plugin 1.1.0: resynced the 36 shipped skills to upstream
   `cursor/plugins` path `pstack/` at
   `9e278fe4d4ecd8bfe98b1b79bf4be662efb338cc` (upstream 0.15.48), and ported
@@ -37,6 +77,30 @@ the tag date.
   guides: `adapters/claude-code/plugins/pstack/docs/new-skills.md` and
   `new-skills-zh.md`. Fourteen upstream skills stay omitted; see
   `THIRD-PARTY-NOTICE.md`.
+- The root `AGENTS.md` is split. The Claude Code plugin, the marketplace,
+  `scripts/sync_plugins.py`, vendoring, and team-kit guidance moved to
+  `adapters/claude-code/AGENTS.md`. The root file keeps Development
+  Commands, Change Flow, Sign-Off, and Stop-and-Ask. It gains the Sign-Off
+  rule that code wins over a stale instruction file. Root `CLAUDE.md` is
+  the one-line import of `AGENTS.md`, and the harness-neutral-core bullet
+  records it as the one exception.
+- This repo's `agentic-mode/config.json` runs the checker on the repo
+  itself. The checks are the `AGENTS.md` line limit, command-consistency
+  for every Development Command, entrypoint existence, and harness
+  neutrality on `AGENTS.md`.
+- Templates. Seven Markdown templates that had no marker carry
+  `Template-Source`, so all 11 have one. The VALIDATION block template's
+  slots are plain words. Instructions for the renderer sit in comments,
+  commands use `python3`, and the index doctrine pointer uses
+  `{{TOOLKIT_LOCATION}}`. Every marked template carries a new version.
+  `examples/minimal-cli` is re-ported from them.
+- RUNBOOK and the worked example follow the code again. Three stale
+  sentences are corrected. They cover the checker's scan scope, where the
+  CI gate sits, and whether a config may be `null`. The upgrade procedure
+  covers every file with a `Template-Source` marker.
+- `README.md` gains three conditions that `README-ZH.md` already stated,
+  because each one matches the plugin's code. `README-ZH.md` fixes its
+  mistranslations and uses one wording for each of 22 recurring terms.
 
 ## [1.3.0] — 2026-11-18
 
