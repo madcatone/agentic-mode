@@ -36,28 +36,25 @@ One document, one mode. Don't mix modes. Split and link instead.
 - Drop buzzwords, figurative language, and "please". Drop "simply", "easy", and "quickly" from a procedure.
 - Don't pre-announce, and don't start consecutive sentences with the same phrase.
 - Link with words that say where the link goes.
-- Headings carry the point, in sentence case. One h1 per page, no skipped levels.
 - Numbered lists for sequences, bullets for everything else. Introduce a list with a complete sentence. Keep items parallel.
-- Code goes in code font. UI elements go in bold. Use serial commas. Drop "etc.".
+- Code goes in code font. UI elements go in bold.
+
+**Mechanical pass.** The doc linter checks the sentence and heading mechanics: one instruction per sentence, the sentence-length splits, serial commas, banned punctuation and "etc.", one h1 per page, no skipped heading levels, sentence-case headings, and "this" pointing at a clause. Run it with `--type technical-writing` and adjudicate the candidates. Placement of "only" and "not" stays with you.
 
 ## Make statements load one at a time (STE rules)
 
-- One instruction per sentence. One thought per sentence everywhere else.
-- Split an instruction longer than 20 words. Split any other sentence longer than 25 words.
 - Put the warning or condition before the step it guards.
 - Keep "the" and "a".
 - Give each word one meaning, and pick one word per action.
-- Write procedures as direct commands, never as narration and never in the passive.
 - Avoid "-ing" words where you can.
 
 ## Leave no sentence open to two readings (Global English)
 
 - Keep words like "only" and "not" next to the word they change.
 - Break up long noun strings.
-- Make every "it", "they", and "this" point at one obvious thing. Never use "this" or "which" to point at a whole clause.
+- Make every "it", "they", and "this" point at one obvious thing. The linter flags a "this" that points at a clause.
 - Don't drop verbs, or the small words that show structure, such as "that".
 - Repeat the article in a series when it prevents a misread. Say which parts "and" or "or" joins.
-- Use periods, not semicolons or em dashes. No slashes, and no "(s)". Make text in parentheses a full grammatical unit.
 - Call each thing by one name, everywhere.
 - Skip idioms, colloquialisms, Latin abbreviations, and metaphors.
 

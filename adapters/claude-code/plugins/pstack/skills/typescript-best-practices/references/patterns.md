@@ -133,7 +133,7 @@ External sources include RPC payloads, `JSON.parse`, `postMessage`, IPC, file co
 
 ## Schemas before hand-rolled guards
 
-Before writing a property-by-property type guard for external data, look for the repository's runtime schema library and existing schemas. Let one schema own validation and derive the TypeScript type from it. Do not maintain a schema, a duplicate interface, and a guard that can drift apart.
+Let one schema own validation and derive the TypeScript type from it; a schema, a duplicate interface, and a hand-written guard drift apart.
 
 ```ts
 import { z } from "zod";
@@ -150,7 +150,7 @@ function parseUser(input: unknown): User {
 }
 ```
 
-Use `safeParse` when failure is an expected branch. Use the equivalent inference helper when the repository uses another schema library. Do not add a new schema dependency for one guard. This rule prefers the schema system the codebase already trusts.
+Use `safeParse` when failure is an expected branch.
 
 ## No `as` casts
 
@@ -183,13 +183,6 @@ type User = { id: string; name: string };
 
 const userSchema: z.ZodType<User> = z.object({ id: z.string(), name: z.string() });
 ```
-
-When refactoring an `as` out of existing code, identify why TypeScript can't infer:
-
-- Missing discriminant: add one, switch to a discriminated union.
-- Overly wide source type (e.g. `Record<string, unknown>`): narrow it.
-- Untyped boundary: parse with the schema that owns the shape. Add a schema only where none exists.
-- Genuinely inexpressible: use a branded type or `satisfies`.
 
 ## Narrowing hierarchy
 

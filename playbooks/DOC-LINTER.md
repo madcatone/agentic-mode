@@ -91,6 +91,7 @@ Rules for the report itself:
 - Every finding includes a ready-to-paste rewrite. Drop any finding you cannot write a rewrite for.
 - Do not invent findings to look thorough. A clean document gets a short report. Cap the report at the 15 most important findings; summarize the rest in one line.
 - List a category under `Passed` only when the script decided it or you read the document for it. Everything else belongs under `Not checked`. A category listed as passed without a check tells the user the document is clean when nobody looked.
+- Validate a finished report with `python3 scripts/doc_lint.py --check-report <report.md>`; the mechanical half of this contract is machine-checked there.
 
 ### Step 5 — Offer fix mode
 
@@ -134,6 +135,8 @@ Before:
 After:
 > Sync the merge request (MR) corpus into Elasticsearch (ES) before drift detection runs.
 
+The script detects this (candidate): an acronym used twice or more whose first use carries no expansion. Adjudicate whether the term is project-specific.
+
 ### T3 · warning — Names match between rules and code
 Identifiers in prose match identifiers in code blocks exactly, including case. If the prose says `output_dir` the code block must not say `outputDir`. <!-- doc-lint:ignore -->
 
@@ -164,6 +167,8 @@ Keep instruction sentences to 25 words or fewer (English) or 40 characters or fe
 
 ### S4 · warning — Number every procedure
 When steps must run in order, use a numbered list. Use bullets only when order does not matter. Prose paragraphs that hide a sequence ("first do X, then after Y you can Z") are a finding.
+
+The script detects this (candidate): sequential prose ("first ... then" / "先 ... 再") with no numbered list within three lines.
 
 ## H — Hedging and ambiguity
 
@@ -256,20 +261,20 @@ Apply the section that matches the document type. These add to the rule catalog;
 ## skill (SKILL.md)
 
 - **D-SK1 · error** — All triggering information lives in the frontmatter `description`, none in the body. The body is invisible until the skill triggers.
-- **D-SK2 · warning** — The description names concrete trigger phrases a user would actually type, in each language the user works in.
-- **D-SK3 · warning** — The body opens with the workflow, not with background. Background goes after the workflow or into a reference file.
+- **D-SK2 · warning** — The description names concrete trigger phrases a user would actually type, in each language the user works in. The script detects this (candidate): the frontmatter description carries neither a quoted phrase nor trigger wording.
+- **D-SK3 · warning** — The body opens with the workflow, not with background. Background goes after the workflow or into a reference file. The script detects this (candidate): the first body heading carries no workflow vocabulary (step, run, usage, 步驟, 流程).
 - **D-SK4 · info** — Body of 500 lines or fewer. When the body is longer, cut with the deletion test (P3) first; split into reference files only when the split passes P2.
 
 ## claude-md (CLAUDE.md / project memory)
 
 - **D-CM1 · error** — Every line is an imperative rule or a fact the agent needs. Narrative history, aspirations, and explanations of why the project exists are findings.
-- **D-CM2 · warning** — Rules are grouped by topic with headers, so a rule can be found and updated without reading the whole file.
+- **D-CM2 · warning** — Rules are grouped by topic with headers, so a rule can be found and updated without reading the whole file. The script decides this: a body of 10 or more lines with zero topic headers is a violation.
 
 ## handoff (HANDOFF.md / session notes)
 
-- **D-HO1 · error** — Every claim about project state is verifiable: it names a file path, a commit, a command output, or a ticket ID. "The refactor is mostly done" is a finding; "modules A and B migrated, C remains — see commit abc123" passes.
+- **D-HO1 · error** — Every claim about project state is verifiable: it names a file path, a commit, a command output, or a ticket ID. "The refactor is mostly done" is a finding; "modules A and B migrated, C remains — see commit abc123" passes. The script detects this (candidate): a hedge applied to a completion claim ("mostly done", "大致完成") in one sentence.
 - **D-HO2 · error** — Next actions are imperative and self-contained. The next session must be able to execute them without asking what they mean.
-- **D-HO3 · warning** — Each entry has a timestamp and appends to the file; nothing overwrites prior entries.
+- **D-HO3 · warning** — Each entry has a timestamp and appends to the file; nothing overwrites prior entries. The script decides this: a body with content but zero lines starting with an ISO date is a violation.
 - **D-HO4 · warning** — Open questions and known-broken states are listed explicitly, not implied.
 
 ## readme (README)
@@ -280,9 +285,9 @@ Apply the section that matches the document type. These add to the rule catalog;
 
 ## runbook (runbooks, slash commands, system prompts)
 
-- **D-RB1 · error** — The trigger condition is explicit: exactly when does this procedure apply, and when does it not.
-- **D-RB2 · error** — Every step with a side effect (deploy, delete, send, publish) states its precondition and its rollback or abort path.
-- **D-RB3 · warning** — The expected end state is stated, so the executor can verify completion.
+- **D-RB1 · error** — The trigger condition is explicit: exactly when does this procedure apply, and when does it not. The script decides this: it requires trigger wording (a When heading, or "use when") within the first 30 body lines.
+- **D-RB2 · error** — Every step with a side effect (deploy, delete, send, publish) states its precondition and its rollback path. The script detects this (candidate): a side-effect step with no rollback, abort, or 復原 token within three lines.
+- **D-RB3 · warning** — The expected end state is stated, so the executor can verify completion. The script decides this: it requires a verify or 預期 heading.
 
 ## generic
 

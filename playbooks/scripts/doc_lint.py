@@ -55,8 +55,10 @@ Pure standard library, Python 3.8+.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
+import tempfile
 from typing import List, Optional, Sequence, Tuple
 
 # --------------------------------------------------------------------------
@@ -66,12 +68,12 @@ from typing import List, Optional, Sequence, Tuple
 
 RULES: List[Tuple[str, str, str]] = [
     ("T1", "one name per concept", "none"),
-    ("T2", "define on first use", "none"),
+    ("T2", "define on first use", "detect"),
     ("T3", "identifiers match between prose and code", "decide"),
     ("S1", "imperative active voice", "detect"),
     ("S2", "one action per step", "detect"),
     ("S3", "sentence length (25 words / 40 chars)", "detect"),
-    ("S4", "number every procedure", "none"),
+    ("S4", "number every procedure", "detect"),
     ("H1", "no hedge words in instructions", "detect"),
     ("H2", "conditions have testable criteria", "decide"),
     ("H3", "no vague quantifiers", "detect"),
@@ -88,18 +90,18 @@ RULES: List[Tuple[str, str, str]] = [
 TYPE_RULES = {
     "skill": [
         ("D-SK1", "triggering information lives in the frontmatter", "decide"),
-        ("D-SK2", "description names concrete trigger phrases", "none"),
-        ("D-SK3", "body opens with the workflow", "none"),
+        ("D-SK2", "description names concrete trigger phrases", "detect"),
+        ("D-SK3", "body opens with the workflow", "detect"),
         ("D-SK4", "body under 500 lines", "decide"),
     ],
     "claude-md": [
         ("D-CM1", "every line is an imperative rule or a needed fact", "none"),
-        ("D-CM2", "rules grouped by topic with headers", "none"),
+        ("D-CM2", "rules grouped by topic with headers", "decide"),
     ],
     "handoff": [
-        ("D-HO1", "every state claim is verifiable", "none"),
+        ("D-HO1", "every state claim is verifiable", "detect"),
         ("D-HO2", "next actions are imperative and self-contained", "none"),
-        ("D-HO3", "entries are timestamped and appended", "none"),
+        ("D-HO3", "entries are timestamped and appended", "decide"),
         ("D-HO4", "open questions listed explicitly", "none"),
     ],
     "readme": [
@@ -108,14 +110,25 @@ TYPE_RULES = {
         ("D-RM3", "stable parts marked against descriptive prose", "none"),
     ],
     "runbook": [
-        ("D-RB1", "trigger condition is explicit", "none"),
-        ("D-RB2", "side-effect steps state precondition and rollback", "none"),
-        ("D-RB3", "expected end state is stated", "none"),
+        ("D-RB1", "trigger condition is explicit", "decide"),
+        ("D-RB2", "side-effect steps state precondition and rollback", "detect"),
+        ("D-RB3", "expected end state is stated", "decide"),
+    ],
+    "technical-writing": [
+        ("TW1", "no semicolon, em dash, or slash in a sentence", "detect"),
+        ("TW2", "serial comma in a series", "detect"),
+        ("TW3", "no etc.", "decide"),
+        ("TW4", "one h1 per page", "decide"),
+        ("TW5", "no skipped heading levels", "decide"),
+        ("TW6", "this names its antecedent", "detect"),
+        ("TW7", "sentence-case headings", "detect"),
     ],
     "generic": [],
 }
 
 BODY_LINE_LIMIT = 500
+TRIGGER_WINDOW = 30  # D-RB1: trigger wording must appear in the first N body lines.
+ROLLBACK_WINDOW = 3  # D-RB2: rollback/abort token within N lines of the side-effect step.
 
 # --------------------------------------------------------------------------
 # Patterns
@@ -228,8 +241,104 @@ PASSIVE_RE = re.compile(
 )
 
 # S2 -- a step that carries more than one action.
-COMPOUND_RE = re.compile(r",\s*(?:and|then)\s+\w|，\s*(?:並|然後|再)|、\s*(?:並|然後)",
+COMPOUND_RE = re.compile(r",\s*(and|then)\s+\w|，\s*(?:並|然後|再)|、\s*(?:並|然後)",
                          re.IGNORECASE)
+
+# S4 -- sequential prose that hides a numbered procedure.
+SEQ_EN_RE = re.compile(r"\bfirst(?:ly)?\b[^.!?。！？]{0,200}?\bthen\b", re.IGNORECASE)
+SEQ_ZH_RE = re.compile(r"先[^。；！？]{0,60}?(?:再|然後|接著)")
+ORDERED_LIST_RE = re.compile(r"^\s*\d+[.)]\s+")
+
+# T2 -- an acronym whose first use carries no expansion. The expansion is the
+# long form in parentheses next to the acronym, either order; the parenthetical
+# must contain lowercase words (the long form), so "(see)" does not count.
+ACRONYM_RE = re.compile(r"\b[A-Z][A-Z0-9]{1,7}\b")
+ACRONYM_SKIP = {
+    "OK", "ID", "TODO", "README", "API", "CLI", "URL", "URI", "HTTP", "HTTPS",
+    "JSON", "YAML", "XML", "CSV", "SQL", "HTML", "CSS", "UTF",
+    "ASCII", "UUID", "IP", "TCP", "UDP", "DNS", "SSH", "CPU", "RAM",
+    "IO", "I", "II", "III", "IV", "AI", "PR", "MR", "CI", "CD", "EOF", "RFC",
+    "ISO", "UTC", "AKA", "EG", "IE", "GET", "PUT", "POST", "PATCH", "HEAD",
+}
+LOWER_IN_PAREN_RE = re.compile(r"\([^()]*[a-z]{3}[^()]*\)|（[^（）]*[a-z]{3}[^（）]*）")
+
+# D-SK2 -- the frontmatter description carries trigger phrases: a quoted phrase
+# or trigger wording. Quotes are matched on the raw frontmatter, unmasked.
+DESC_TRIGGER_RE = re.compile(
+    r"triggers?\s+on|\buse\b\s+(?:this|when|for)|使用時機|觸發時機", re.IGNORECASE
+)
+
+# D-SK3 -- the first body heading carries workflow vocabulary.
+SKILL_WORKFLOW_RE = re.compile(
+    r"\b(?:workflow|step|steps|run|usage|how|use|using|when|apply|install|"
+    r"setup|guide|procedure|quick\s*start|start|工作流|步驟|流程|用法|執行|"
+    r"使用|安裝|套用|開始)\b",
+    re.IGNORECASE,
+)
+
+# D-HO1 -- a hedge applied to a past-tense completion claim: hedge and
+# completion token in the same sentence.
+CLAIM_HEDGE_RE = re.compile(
+    r"\b(?:mostly|nearly|almost|basically|largely|roughly|probably)\b"
+    r"|\bi\s+think\b|\bi\s+believe\b|\bshould\s+be\b|\bpretty\s+much\b"
+    r"|大致|大部分|差不多|基本(上)?完成|應該(完成|沒問題|快)",
+    re.IGNORECASE,
+)
+CLAIM_DONE_RE = re.compile(
+    r"\b(?:done|finished|completed|implemented|migrated|shipped|merged|"
+    r"landed|fixed|refactored|rewrote|built|wrote)\b"
+    r"|完成|搞定|做完|寫完|改完",
+    re.IGNORECASE,
+)
+
+# D-HO3 -- a handoff entry carries a leading ISO date.
+ISO_ENTRY_RE = re.compile(
+    r"^\s*(?:[-*+]\s+|#{1,6}\s+|\d+\.\s+)?\**\s*\d{4}-\d{2}-\d{2}\b"
+)
+
+# D-RB1 -- trigger wording in the first TRIGGER_WINDOW body lines.
+RUNBOOK_TRIGGER_HEADING_RE = re.compile(
+    r"^#{1,6}\s.*\b(?:when|trigger|scenario|時機|適用|觸發)\b", re.IGNORECASE
+)
+RUNBOOK_TRIGGER_LINE_RE = re.compile(
+    r"\b(?:use\s+when|when\s+to\s+(?:use|run)|triggers?\b|適用時機|觸發條件|"
+    r"使用時機|何時使用)\b",
+    re.IGNORECASE,
+)
+
+# D-RB2 -- a side-effect step needs a rollback or abort token nearby.
+SIDE_EFFECT_RE = re.compile(
+    r"\b(?:deploy|delete|drop|truncate|rm|send|publish|push|overwrite|"
+    r"destroy|migrate)\b"
+    r"|刪除|部署|發布|推送|寄出|覆寫|清空",
+    re.IGNORECASE,
+)
+ROLLBACK_RE = re.compile(
+    r"\b(?:rollback|roll\s+back|abort|undo|revert|restore|dry.?run|backup|"
+    r"re.?run)\b|復原|回滾|還原|中止|備份",
+    re.IGNORECASE,
+)
+
+# D-RB3 -- the expected end state is stated: a verify/expected heading or a
+# bold `**Expected:**` list label.
+RUNBOOK_VERIFY_RE = re.compile(
+    r"^\s*(?:#{1,6}\s.{0,80}|\s*[-*+]\s+\*\*)"
+    r".*\b(?:verify|verification|expected|acceptance|done\s+when|"
+    r"驗證|預期|驗收|完成條件)\b",
+    re.IGNORECASE,
+)
+
+# TW1 -- punctuation the instruction style bans. The slash stays a candidate:
+# a path or a date is legitimate prose, the reader adjudicates.
+TW_PUNCT_RE = re.compile(r"[;；—–]|/")
+TW_SERIES_RE = re.compile(r",\s*[A-Za-z]+\s+and\b")
+TW_ETC_RE = re.compile(r"\betc\.|等等|之類")
+TW_THIS_RE = re.compile(
+    r"\b[Tt]his\s+(?:is|was|will|can|should|would|makes|allows|means)\b"
+)
+TW_TITLE_CASE_RE = re.compile(r"\b[A-Z][a-z]+\s+[A-Z][a-z]+\b")
+
+HEADINGS_RE = re.compile(r"^(#{1,6})\s+(.*)$")
 
 LIST_ITEM_RE = re.compile(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)")
 SENTENCE_SPLIT_RE = re.compile(r"[.!?;。！？；]+\s*")
@@ -286,6 +395,10 @@ class Block:
                 break
             line = line_no
         return line
+
+    def span(self) -> Tuple[int, int]:
+        """First and last source line of the block."""
+        return self.starts[0][1], self.starts[-1][1]
 
 
 def mask(text: str) -> str:
@@ -386,6 +499,59 @@ def scan_frontmatter(lines: Sequence[str]) -> Tuple[List[str], int]:
     return [], 0
 
 
+def frontmatter_description(front: Sequence[str]) -> str:
+    """The frontmatter description value, as one string, unmasked."""
+    value = []
+    in_desc = False
+    for line in front:
+        match = re.match(r"^description:\s*(.*)$", line)
+        if match:
+            in_desc = True
+            if match.group(1).strip():
+                value.append(match.group(1))
+        elif in_desc:
+            if not line.strip():
+                continue
+            if line[:1] in (" ", "\t") or line.startswith("-"):
+                value.append(line.strip())
+    return " ".join(value)
+
+
+def headings(raw: Sequence[str]) -> List[Tuple[(int, int, str)]]:
+    """(0-based index, level, text) for headings outside fences."""
+    out = []
+    in_fence = False
+    for index, text in enumerate(raw):
+        stripped = text.strip()
+        if stripped.startswith(("```", "~~~")):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        match = HEADINGS_RE.match(stripped)
+        if match:
+            out.append((index, len(match.group(1)), match.group(2)))
+    return out
+
+
+def acronym_findings(blocks: Sequence[Block]) -> List[Tuple[int, str, int]]:
+    """(line, acronym, uses) for acronyms with no expansion at first use."""
+    uses = {}
+    first = {}
+    for block in blocks:
+        for token in ACRONYM_RE.findall(block.text):
+            uses[token] = uses.get(token, 0) + 1
+            first.setdefault(token, block)
+    out = []
+    for token, count in uses.items():
+        if count < 2 or token in ACRONYM_SKIP or re.match(r"^[A-Z]\d+$", token):
+            continue
+        if LOWER_IN_PAREN_RE.search(first[token].text):
+            continue
+        out.append((first[token].locate(0), token, count))
+    return out
+
+
 def scan(path: str, doc_type: str) -> Tuple[List[Finding], List[Finding], int]:
     with open(path, "r", encoding="utf-8") as handle:
         raw = handle.read().splitlines()
@@ -406,6 +572,12 @@ def scan(path: str, doc_type: str) -> Tuple[List[Finding], List[Finding], int]:
                 if not re.search(r"^%s:\s*\S" % field, joined, re.MULTILINE):
                     violations.append(Finding(1, "D-SK1", "frontmatter has no "
                                               "non-empty `%s` field" % field))
+            desc = frontmatter_description(front)
+            if desc and not (MASK_RE.search(desc) or DESC_TRIGGER_RE.search(desc)):
+                candidates.append(Finding(1, "D-SK2", "frontmatter description "
+                                          "carries no quoted trigger phrase and "
+                                          "no trigger wording -- name the phrases "
+                                          "a user would type"))
         if body_lines > BODY_LINE_LIMIT:
             violations.append(Finding(body_start + 1, "D-SK4", "body is %d lines "
                                       "(limit %d)" % (body_lines, BODY_LINE_LIMIT)))
@@ -489,12 +661,52 @@ def scan(path: str, doc_type: str) -> Tuple[List[Finding], List[Finding], int]:
                                           "alternative after it: check whether the "
                                           "next sentence states what to do instead"
                                           % prohibition.group(0).strip()))
+            if doc_type == "handoff":
+                hedge = CLAIM_HEDGE_RE.search(sentence)
+                if hedge and CLAIM_DONE_RE.search(sentence):
+                    candidates.append(Finding(line_no, "D-HO1", "completion claim "
+                                              "carries a hedge %r -- state what is "
+                                              "done and what remains, with the "
+                                              "evidence"
+                                              % hedge.group(0).strip()))
+            if doc_type == "technical-writing":
+                for pattern, rule, message in (
+                    (TW_SERIES_RE, "TW2", "%r missing the serial comma -- "
+                     "write 'A, B, and C'"),
+                    (TW_THIS_RE, "TW6", "%r points this at a clause -- name "
+                     "the antecedent instead"),
+                ):
+                    hit = pattern.search(sentence)
+                    if hit:
+                        candidates.append(Finding(line_no, rule,
+                                                  message % hit.group(0).strip()))
+
 
         for match in HEDGE_RE.finditer(body):
             candidates.append(Finding(block.locate(match.start()), "H1",
                                       "hedge word %r -- a finding in an instruction "
                                       "sentence, acceptable in explanatory prose"
                                       % match.group(0).strip()))
+
+        if not block.is_item:
+            if doc_type == "technical-writing":
+                punct = TW_PUNCT_RE.search(body)
+                if punct:
+                    candidates.append(Finding(block.locate(punct.start()), "TW1",
+                                              "banned punctuation %r -- a period "
+                                              "separates sentences; adjudicate a "
+                                              "slash (a path, a date)"
+                                              % punct.group(0).strip()))
+            seq = SEQ_EN_RE.search(body) or SEQ_ZH_RE.search(body)
+            if seq:
+                start_line, end_line = block.span()
+                window = raw[max(0, start_line - 1 - ROLLBACK_WINDOW):
+                             end_line + ROLLBACK_WINDOW]
+                if not any(ORDERED_LIST_RE.match(line) for line in window):
+                    candidates.append(Finding(block.locate(seq.start()), "S4",
+                                              "sequential prose with no numbered "
+                                              "list within three lines -- number "
+                                              "the steps"))
         for match in QUANTIFIER_RE.finditer(body):
             candidates.append(Finding(block.locate(match.start()), "H3",
                                       "vague quantifier %r -- replace it with a number "
@@ -555,6 +767,118 @@ def scan(path: str, doc_type: str) -> Tuple[List[Finding], List[Finding], int]:
                                       "precedence" % seen_items[norm]))
         else:
             seen_items[norm] = index
+
+    # T2 -- acronyms with no expansion at first use.
+    for line, token, count in acronym_findings(blocks):
+        candidates.append(Finding(line, "T2", "acronym %r used %d times with no "
+                                  "expansion at first use -- expand it once, or "
+                                  "drop the term if it is not project-specific"
+                                  % (token, count)))
+
+    body_headings = [h for h in headings(raw) if h[0] >= body_start]
+    if doc_type == "skill":
+        for index, _, text in body_headings[:1]:
+            if not SKILL_WORKFLOW_RE.search(text):
+                candidates.append(Finding(index + 1, "D-SK3", "first body heading "
+                                          "%r carries no workflow vocabulary -- "
+                                          "the body should open with the workflow"
+                                          % text[:40]))
+
+    if doc_type == "claude-md":
+        level2 = [h for h in body_headings if h[1] >= 2]
+        if not level2 and body_lines >= 10:
+            violations.append(Finding(body_start + 1, "D-CM2", "no topic headers "
+                                      "in a %d-line body -- group the rules by "
+                                      "topic under ## headings" % body_lines))
+
+    if doc_type == "handoff":
+        has_content = any(line.strip() for line in raw[body_start:])
+        has_date = any(ISO_ENTRY_RE.match(line) for line in raw[body_start:])
+        if has_content and not has_date:
+            violations.append(Finding(body_start + 1, "D-HO3", "no entry carries "
+                                      "a leading ISO date -- append each entry "
+                                      "under an ISO date header"))
+
+    if doc_type == "runbook":
+        window = raw[body_start:body_start + TRIGGER_WINDOW]
+        if not any(RUNBOOK_TRIGGER_HEADING_RE.match(line)
+                   or RUNBOOK_TRIGGER_LINE_RE.search(mask(line))
+                   for line in window):
+            violations.append(Finding(body_start + 1, "D-RB1", "no trigger "
+                                      "wording (a when/trigger heading, or "
+                                      "'use when' wording) in the first %d body "
+                                      "lines" % TRIGGER_WINDOW))
+        if not any(RUNBOOK_VERIFY_RE.match(line) for line in raw[body_start:]):
+            violations.append(Finding(body_start + 1, "D-RB3", "no verify or "
+                                      "expected heading -- state the end state "
+                                      "the executor checks against"))
+        fence = False
+        in_ignore = False
+        masked = [mask(text) for text in raw]
+        for index, text in enumerate(raw, start=1):
+            stripped = text.strip()
+            if stripped.startswith(IGNORE_START):
+                in_ignore = True
+                continue
+            if stripped.startswith(IGNORE_END):
+                in_ignore = False
+                continue
+            if in_ignore or IGNORE_LINE in text:
+                continue
+            if stripped.startswith("```") or stripped.startswith("~~~"):
+                fence = not fence
+                continue
+            if fence or stripped.startswith(">"):
+                continue
+            if SIDE_EFFECT_RE.search(masked[index - 1]):
+                lo = max(0, index - 1 - ROLLBACK_WINDOW)
+                hi = index + ROLLBACK_WINDOW
+                context = " ".join(masked[lo:hi])
+                if not ROLLBACK_RE.search(context):
+                    candidates.append(Finding(index, "D-RB2", "side-effect step "
+                                              "with no rollback, abort, or 復原 "
+                                              "token within three lines"))
+
+    if doc_type == "technical-writing":
+        h1s = [h for h in headings(raw) if h[1] == 1]
+        if len(h1s) != 1:
+            at = h1s[1][0] + 1 if len(h1s) > 1 else 1
+            violations.append(Finding(at, "TW4", "%d h1 headings (one per page)"
+                                      % len(h1s)))
+        prev = 0
+        for index, level, _ in headings(raw):
+            if prev and level > prev + 1:
+                violations.append(Finding(index + 1, "TW5",
+                                          "heading level jump from %d to %d"
+                                          % (prev, level)))
+            prev = level
+        for index, level, text in headings(raw):
+            if TW_TITLE_CASE_RE.search(mask(text)):
+                candidates.append(Finding(index + 1, "TW7", "heading %r looks "
+                                          "Title Case -- headings are sentence "
+                                          "case" % text[:40]))
+        fence = False
+        in_ignore = False
+        for index, text in enumerate(raw, start=1):
+            stripped = text.strip()
+            if stripped.startswith(IGNORE_START):
+                in_ignore = True
+                continue
+            if stripped.startswith(IGNORE_END):
+                in_ignore = False
+                continue
+            if in_ignore or IGNORE_LINE in text:
+                continue
+            if stripped.startswith("```") or stripped.startswith("~~~"):
+                fence = not fence
+                continue
+            if fence or stripped.startswith(">"):
+                continue
+            hit = TW_ETC_RE.search(mask(text))
+            if hit:
+                violations.append(Finding(index, "TW3", "%r is a finding -- name "
+                                          "the items or end the list"
+                                          % hit.group(0).strip()))
 
     violations.sort(key=lambda f: (f.line, f.rule))
     candidates.sort(key=lambda f: (f.line, f.rule))
@@ -658,6 +982,368 @@ N2_CASES = [
 ]
 
 
+# --------------------------------------------------------------------------
+# Report contract (Step 4 of the playbook) -- `--check-report`
+# --------------------------------------------------------------------------
+
+REPORT_HEADER_RE = re.compile(
+    r"^\*\*Type\*\*:\s*.+?\|\s*\*\*Language\*\*:\s*.+?\|\s*\*\*Findings\*\*:\s*"
+    r"(\d+)\s*\(\s*(\d+)\s*error\s*,\s*(\d+)\s*warning\s*,\s*(\d+)\s*info\s*\)\s*$",
+    re.IGNORECASE)
+REPORT_FINDING_TITLE_RE = re.compile(
+    r"^###\s+\[([A-Za-z0-9-]+)\s*·\s*(error|warning|info)\]", re.IGNORECASE)
+# A Passed entry names its evidence: the script run, or what you read.
+REPORT_EVIDENCE_RE = re.compile(
+    r"doc_lint|scripts?|command|read|§|讀|執行|機械|命令", re.IGNORECASE)
+REPORT_RULE_ID_RE = re.compile(r"\b(?:D-[A-Z]{2}\d|TW\d|[A-Z]\d)\b")
+
+
+def _report_section(lines: Sequence[str], name: str) -> Optional[List[str]]:
+    """Body lines of a `## <name>` section, or None when it is absent."""
+    start = None
+    for i, line in enumerate(lines):
+        if line.strip() == "## " + name:
+            start = i + 1
+            break
+    if start is None:
+        return None
+    end = len(lines)
+    for j in range(start, len(lines)):
+        if lines[j].strip().startswith("## "):
+            end = j
+            break
+    return lines[start:end]
+
+
+def check_report(text: str) -> List[Tuple[str, str]]:
+    """Mechanical checks on a lint report against the playbook's Step 4 contract.
+
+    Each violation prints as ``[code] message``. Codes: ``header`` (the Type /
+    Language / Findings count line, present and consistent with the body),
+    ``summary`` (the Summary section carries prose), ``finding-format``
+    (verbatim quote + Problem + Rewrite per finding), ``finding-count`` (cap of
+    15), ``passed-evidence`` (every Passed entry names its rule IDs and its
+    evidence), ``not-checked`` (the section exists and is non-empty), and
+    ``overlap`` (a rule ID under both Passed and Not checked).
+    """
+    lines = text.splitlines()
+    violations = []
+
+    header = None
+    for line in lines:
+        match = REPORT_HEADER_RE.match(line.strip())
+        if match:
+            header = match
+            break
+    if header is None:
+        violations.append(("header", "no header line of the form "
+                           "'**Type**: ... | **Language**: ... | **Findings**: "
+                           "N (x error, y warning, z info)'"))
+
+    summary = _report_section(lines, "Summary")
+    if summary is None or not any(line.strip() for line in summary):
+        violations.append(("summary", "no non-empty Summary section"))
+
+    finding_lines = _report_section(lines, "Findings")
+    if finding_lines is None:
+        violations.append(("finding-format", "no Findings section"))
+        finding_lines = []
+
+    blocks = []
+    current = None
+    for line in finding_lines:
+        if line.startswith("### "):
+            if current:
+                blocks.append(current)
+            current = [line]
+        elif current is not None:
+            current.append(line)
+    if current:
+        blocks.append(current)
+
+    n_findings = len(blocks)
+    if n_findings > 15:
+        violations.append(("finding-count", "%d findings in the report (cap 15)"
+                           % n_findings))
+
+    severities = {"error": 0, "warning": 0, "info": 0}
+    for block in blocks:
+        title = REPORT_FINDING_TITLE_RE.match(block[0].strip())
+        if title:
+            severities[title.group(2).lower()] += 1
+        joined = "\n".join(block)
+        if not re.search(r"^\s*>", joined, re.MULTILINE):
+            violations.append(("finding-format", "finding %r carries no verbatim "
+                               "quote (a blockquote of the offending text)"
+                               % block[0].strip()[:40]))
+        if "**Problem**:" not in joined:
+            violations.append(("finding-format", "finding %r carries no "
+                               "**Problem** line"
+                               % block[0].strip()[:40]))
+        if "**Rewrite**:" not in joined:
+            violations.append(("finding-format", "finding %r carries no "
+                               "**Rewrite** line"
+                               % block[0].strip()[:40]))
+
+    if header is not None:
+        n_, x_, y_, z_ = (int(g) for g in header.groups())
+        got = (n_findings, severities["error"], severities["warning"],
+               severities["info"])
+        if (n_, x_, y_, z_) != got:
+            violations.append(("header", "header counts %d/%d/%d/%d disagree "
+                               "with the body (%d findings, %d error, %d "
+                               "warning, %d info)" % ((n_, x_, y_, z_) + got)))
+
+    passed = _report_section(lines, "Passed")
+    if passed is None:
+        violations.append(("passed-evidence", "no Passed section"))
+        passed_ids = set()
+    else:
+        passed_ids = set()
+        for line in passed:
+            stripped = line.strip()
+            if not stripped:
+                continue
+            ids = set(REPORT_RULE_ID_RE.findall(stripped))
+            if not ids:
+                violations.append(("passed-evidence", "passed entry names no "
+                                   "rule ID: %r" % stripped[:40]))
+            if not REPORT_EVIDENCE_RE.search(stripped):
+                violations.append(("passed-evidence", "passed entry names no "
+                                   "evidence (the script run, or what you "
+                                   "read): %r" % stripped[:40]))
+            passed_ids |= ids
+
+    not_checked = _report_section(lines, "Not checked")
+    if not_checked is None:
+        violations.append(("not-checked", "no Not checked section"))
+    else:
+        content = [l.strip() for l in not_checked if l.strip()]
+        if not content:
+            violations.append(("not-checked", "empty Not checked section (write "
+                               "'none' when the list is empty)"))
+        not_ids = set()
+        for line in content:
+            not_ids |= set(REPORT_RULE_ID_RE.findall(line))
+        for rule_id in sorted(passed_ids & not_ids):
+            violations.append(("overlap", "rule ID %s listed under both Passed "
+                               "and Not checked" % rule_id))
+
+    return violations
+
+
+def _lint_text(text: str, doc_type: str) -> Tuple[List[Finding], List[Finding]]:
+    """scan() over a temp file -- the file-case harness for the selftest."""
+    handle = tempfile.NamedTemporaryFile("w", suffix=".md", delete=False,
+                                         encoding="utf-8")
+    try:
+        handle.write(text)
+        handle.close()
+        violations, candidates, _ = scan(handle.name, doc_type)
+        return violations, candidates
+    finally:
+        os.unlink(handle.name)
+
+
+def _rules(findings: Sequence[Finding]) -> set:
+    return {f.rule for f in findings}
+
+
+# Each new decide/detect rule carries one fire case and one clean case. Decided
+# rules belong in the violations set, detected rules in the candidates set.
+DOC_CASES = [
+    ("T2 fire: acronym, two uses, no expansion",
+     "generic",
+     "The ETL job runs each night.\nThe ETL job also fails each night.\n",
+     set(), {"T2"}),
+    ("T2 clean: expansion at first use",
+     "generic",
+     "The ETL (extract, transform, load) job runs.\nThe ETL job also fails.\n",
+     set(), set()),
+    ("S4 fire: sequential prose, no numbered list",
+     "generic",
+     "First parse the config, then apply the overrides.\n",
+     set(), {"S4"}),
+    ("S4 clean: numbered list within three lines",
+     "generic",
+     "First parse the config, then apply the overrides.\n\n"
+     "1. Parse the config.\n2. Apply the overrides.\n",
+     set(), set()),
+    ("D-SK2 fire: description without trigger phrases",
+     "skill",
+     "---\nname: demo\ndescription: Does the thing.\n---\n\n# Demo\n\n"
+     "## Run it\n\nRun the tool.\n",
+     set(), {"D-SK2"}),
+    ("D-SK2 clean: quoted trigger phrase",
+     "skill",
+     "---\nname: demo\n"
+     'description: "Does the thing. Use when the repo grows."\n'
+     "---\n\n# Demo\n\n## Run it\n\nRun the tool.\n",
+     set(), set()),
+    ("D-SK3 fire: first heading is background",
+     "skill",
+     "---\nname: demo\ndescription: Use when the repo grows.\n---\n\n# Demo\n\n"
+     "## Background\n\nThe tool exists.\n",
+     set(), {"D-SK3"}),
+    ("D-SK3 clean: workflow heading",
+     "skill",
+     "---\nname: demo\ndescription: Use when the repo grows.\n---\n\n# Demo\n\n"
+     "## Run it\n\nRun the tool.\n",
+     set(), set()),
+    ("D-CM2 fire: rules with no topic headers",
+     "claude-md",
+     "# Rules\n\n" + ("Do the thing.\n" * 12),
+     {"D-CM2"}, set()),
+    ("D-CM2 clean: topic headers present",
+     "claude-md",
+     "# Rules\n\n## Topic\n\n" + ("Do the thing.\n" * 12),
+     set(), set()),
+    ("D-HO1 fire: hedged completion claim",
+     "handoff",
+     "2026-01-01\n\nThe refactor is mostly done.\n",
+     set(), {"D-HO1"}),
+    ("D-HO1 clean: unhedged claims with evidence",
+     "handoff",
+     "2026-01-01\n\nModule A migrated; module B remains.\n",
+     set(), set()),
+    ("D-HO3 fire: no ISO date in the body",
+     "handoff",
+     "Work happened.\n",
+     {"D-HO3"}, set()),
+    ("D-HO3 clean: ISO-dated entry",
+     "handoff",
+     "- 2026-01-01 migrated module A\n",
+     set(), set()),
+    ("D-RB1 fire: no trigger wording near the top",
+     "runbook",
+     "# Deploy\n\nDeploy the service.\n",
+     {"D-RB1"}, set()),
+    ("D-RB1 clean: when-to-run heading",
+     "runbook",
+     "## When to run\n\nUse when the queue backs up.\n\nDeploy the service.\n",
+     set(), set()),
+    ("D-RB2 fire: side effect with no rollback nearby",
+     "runbook",
+     "## When to run\n\nUse when the queue backs up.\n\n## Verify\n\n"
+     "- Deploy the service.\n",
+     set(), {"D-RB2"}),
+    ("D-RB2 clean: rollback token within three lines",
+     "runbook",
+     "## When to run\n\nUse when the queue backs up.\n\n## Verify\n\n"
+     "- Deploy the service.\n"
+     "- Rollback: re-run the previous tag.\n",
+     set(), set()),
+    ("D-RB3 fire: no verify heading",
+     "runbook",
+     "# Deploy\n\n## When to run\n\nDeploy the service.\n",
+     {"D-RB3"}, set()),
+    ("D-RB3 clean: verify heading",
+     "runbook",
+     "## When to run\n\nUse when the queue backs up.\n\n## Verify\n\n"
+     "Deploy the service.\n",
+     set(), set()),
+    ("TW1 fire: semicolon joins two sentences",
+     "technical-writing",
+     "# Demo\n\nRun it; then check.\n",
+     set(), {"TW1"}),
+    ("TW1 clean: periods between sentences",
+     "technical-writing",
+     "# Demo\n\nRun it. Then check.\n",
+     set(), set()),
+    ("TW2 fire: series without the serial comma",
+     "technical-writing",
+     "# Demo\n\nBuy A, B and C.\n",
+     set(), {"TW2"}),
+    ("TW2 clean: serial comma present",
+     "technical-writing",
+     "# Demo\n\nBuy A, B, and C.\n",
+     set(), set()),
+    ("TW3 fire: etc. in the body",
+     "technical-writing",
+     "# Demo\n\nUse etc. here.\n",
+     {"TW3"}, set()),
+    ("TW3 clean: no etc.",
+     "technical-writing",
+     "# Demo\n\nUse the first two items.\n",
+     set(), set()),
+    ("TW4 fire: two h1 headings",
+     "technical-writing",
+     "# One\n\nText.\n\n# Two\n\nText.\n",
+     {"TW4"}, set()),
+    ("TW4 clean: one h1",
+     "technical-writing",
+     "# One\n\nText.\n\n## Two\n\nText.\n",
+     set(), set()),
+    ("TW5 fire: skipped heading level",
+     "technical-writing",
+     "# One\n\nText.\n\n### Deep\n\nText.\n",
+     {"TW5"}, set()),
+    ("TW5 clean: no skipped level",
+     "technical-writing",
+     "# One\n\nText.\n\n## Two\n\nText.\n",
+     set(), set()),
+    ("TW6 fire: this points at a clause",
+     "technical-writing",
+     "# Demo\n\nThis is the result.\n",
+     set(), {"TW6"}),
+    ("TW6 clean: this names a noun",
+     "technical-writing",
+     "# Demo\n\nThis guide tells you how.\n",
+     set(), set()),
+    ("TW7 fire: Title Case heading",
+     "technical-writing",
+     "# Demo\n\n## Picking Mode Names\n\nText.\n",
+     set(), {"TW7"}),
+    ("TW7 clean: sentence-case heading",
+     "technical-writing",
+     "# Demo\n\n## Pick the mode\n\nText.\n",
+     set(), set()),
+    # Existing rules, sampled.
+    ("H1 detect: hedge word",
+     "generic",
+     "Run the tool. Ideally run it twice.\n",
+     set(), {"H1"}),
+    ("H2 decide: approximate threshold",
+     "generic",
+     "Wait about 5 seconds, then check.\n",
+     {"H2"}, set()),
+    ("N2 decide: stacked negation",
+     "generic",
+     "Do not fail to check the manifest.\n",
+     {"N2"}, set()),
+    ("S3 detect: long list-item sentence",
+     "generic",
+     "- " + ("word " * 26) + "\n",
+     set(), {"S3"}),
+]
+
+
+CLEAN_REPORT = """# Lint report: demo.md
+
+**Type**: generic | **Language**: English | **Findings**: 1 (1 error, 0 warning, 0 info)
+**Mechanical pass**: `python3 scripts/doc_lint.py demo.md` -- 0 violations, 2 candidates
+
+## Summary
+Terminology drift is the biggest systemic problem.
+
+## Findings
+
+### [T1 · error] Two names for the output
+> Generate the report. Save the document to outputs.
+
+**Problem**: An agent may treat "document" and "report" as two files.
+**Rewrite**:
+> Generate the report. Save the report to outputs.
+
+## Passed
+- T3 -- decided by `doc_lint.py`.
+- H1 -- read the document for it (§ sentences).
+
+## Not checked
+- P1 -- no mechanical coverage and not read for.
+"""
+
+
 def selftest() -> int:
     failures = 0
     for sentence, expected in N2_CASES:
@@ -668,9 +1354,48 @@ def selftest() -> int:
         print("  %-4s N2 expected %d, got %d %-28s %s"
               % ("PASS" if ok else "FAIL", expected, len(found),
                  "(" + ", ".join(found) + ")", sentence))
+    for label, doc_type, text, want_violations, want_candidates in DOC_CASES:
+        violations, candidates = _lint_text(text, doc_type)
+        v_rules, c_rules = _rules(violations), _rules(candidates)
+        ok = (want_violations <= v_rules and want_candidates <= c_rules
+              and not (want_violations & c_rules)
+              and not (want_candidates & v_rules))
+        if not ok:
+            failures += 1
+        print("  %-4s %s" % ("PASS" if ok else "FAIL", label))
+    report_cases = [
+        ("check-report clean: compliant report",
+         CLEAN_REPORT, []),
+        ("check-report fire: missing header line",
+         CLEAN_REPORT.replace("**Type**:", "Types:"), [("header",)]),
+        ("check-report fire: header counts disagree",
+         CLEAN_REPORT.replace("**Findings**: 1 (1 error",
+                              "**Findings**: 2 (1 error"), [("header",)]),
+        ("check-report fire: no Summary",
+         CLEAN_REPORT.replace("## Summary", "## Summaries"), [("summary",)]),
+        ("check-report fire: finding without a Problem line",
+         CLEAN_REPORT.replace("**Problem**:", "Issue:"), [("finding-format",)]),
+        ("check-report fire: more than 15 findings",
+         CLEAN_REPORT.replace(
+             "**Rewrite**:\n> Generate the report. Save the report to outputs.",
+             "**Rewrite**:\n> Generate the report. Save the report to outputs.\n\n"
+             + "\n".join(
+                 "### [T1 · error] Extra %d\n> quote %d\n\n"
+                 "**Problem**: drift %d.\n"
+                 "**Rewrite**:\n> fix %d" % (i, i, i, i) for i in range(1, 16))),
+         [("finding-count",)]),
+    ]
+    for label, text, want_codes in report_cases:
+        got = check_report(text)
+        codes = [code for code, _ in got]
+        ok = all(code in codes for code, *_ in want_codes)
+        if not ok:
+            failures += 1
+        print("  %-4s %s" % ("PASS" if ok else "FAIL", label))
     print("")
-    print("doc_lint selftest: %s of %s N2 cases passed"
-          % (len(N2_CASES) - failures, len(N2_CASES)))
+    print("doc_lint selftest: %d of %d cases passed"
+          % ((len(N2_CASES) + len(DOC_CASES) + len(report_cases) - failures),
+             len(N2_CASES) + len(DOC_CASES) + len(report_cases)))
     return 1 if failures else 0
 
 
@@ -692,6 +1417,13 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         default=None,
         help="document type (default: inferred from the file name)",
     )
+    parser.add_argument(
+        "--check-report",
+        dest="check_report",
+        metavar="REPORT",
+        default=None,
+        help="validate a lint report against the playbook's report contract",
+    )
     return parser.parse_args(list(argv))
 
 
@@ -699,6 +1431,25 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     if args.selftest:
         return selftest()
+    if args.check_report:
+        try:
+            with open(args.check_report, encoding="utf-8") as handle:
+                text = handle.read()
+        except OSError as exc:
+            print("doc_lint: I/O error: %s" % exc, file=sys.stderr)
+            return 2
+        except UnicodeDecodeError as exc:
+            print("doc_lint: %s is not UTF-8 text: %s"
+                  % (args.check_report, exc), file=sys.stderr)
+            return 2
+        violations = check_report(text)
+        for code, message in violations:
+            print("[{0}] {1}".format(code, message))
+        if violations:
+            print("check-report: {0} violation(s)".format(len(violations)))
+            return 1
+        print("check-report: clean")
+        return 0
     if not args.paths:
         print("doc_lint: no document given", file=sys.stderr)
         return 2
