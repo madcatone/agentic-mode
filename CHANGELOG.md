@@ -6,6 +6,8 @@ the tag date.
 
 ## [Unreleased]
 
+## [1.5.1] — 2026-12-05
+
 ### Fixed
 
 - team-kit `eng/observer-redlines.sh` segments commands with `tr` instead of
