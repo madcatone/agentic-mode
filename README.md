@@ -262,7 +262,7 @@ version 1.1.0.
 
 | Path | What it is |
 | --- | --- |
-| [`RUNBOOK.md`](RUNBOOK.md) | The single executable protocol — bootstrap/adopt, Phases A–D, config schema, hard rules. Start here. |
+| [`RUNBOOK.md`](RUNBOOK.md) | The single executable protocol — bootstrap/adopt, Phases A–D, hard rules. Start here. |
 | [`doctrine/BOOTSTRAP-CORE.md`](doctrine/BOOTSTRAP-CORE.md) | The doctrine: why the layers exist, the ID discipline, append-only rules, precedence, adoption profiles. |
 | [`doctrine/FIELD-NOTES.md`](doctrine/FIELD-NOTES.md) | Field lessons from the origin project that shaped the doctrine. |
 | [`checker/`](checker/) | The config-driven checker and an annotated example config. |

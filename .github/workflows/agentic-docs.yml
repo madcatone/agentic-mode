@@ -64,6 +64,17 @@ jobs:
           python -m py_compile scripts/doc_lint.py
           python scripts/doc_lint.py DOC-LINTER.md
         working-directory: playbooks
+      - name: Doc-lint all five playbooks
+        run: |
+          for f in TWO-AXIS-REVIEW DOC-LINTER OKF-DOC-STYLE REVIEW-RESPONSE COMMIT-MESSAGES; do
+            python3 scripts/doc_lint.py "$f.md" | grep -E '^  [1-9][0-9]* violations' && exit 1 || true
+          done
+          echo all five playbooks lint clean
+        working-directory: playbooks
+      - name: Sweep tracked files for hygiene violations
+        run: |
+          rc=0; git ls-files | grep -E '(^|/)(__pycache__|\.venv)(/|$)|examples/minimal-cli/tasks\.json' && rc=1 || true
+          if [ "$rc" -eq 1 ]; then echo FOUND; exit 1; else echo clean; fi
       - name: Self-check the OKF bundle linter
         run: |
           python -m py_compile playbooks/scripts/okf_parse.py playbooks/scripts/okf_lint.py playbooks/scripts/okf_selftest.py

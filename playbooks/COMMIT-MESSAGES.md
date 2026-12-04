@@ -3,8 +3,9 @@
 > **English summary.** A Conventional-Commits variant for writing commit
 > messages: a type table (with explicit build / ci / chore adjudications), an
 > optional ticket appended between the type and the colon (on demand, never
-> mandatory), and scope rules. A repository's own commit-msg hook or agent rules
-> file always wins over this playbook.
+> mandatory), and scope rules. Every mechanically checkable rule is enforced
+> by a script (see *Mechanical pass* below); a repository's own commit-msg
+> hook or agent rules file always wins over this playbook.
 
 **About this playbook.** This file is the canonical, harness-neutral version of
 the convention. Any collaborator — human or agent — can read it directly as a
@@ -47,37 +48,19 @@ repo 若有 commit-msg hook（常見於 `hooks/` 目錄）或 `AGENTS.md` 內的
 | `chore` | 以上皆非且不動 src/test 檔（例：更新 `.gitignore`） |
 | `revert` | 撤銷先前的 commit |
 
-## 票號（按需，不強制）
+## Mechanical pass（機械關卡）
 
-- 改動對應到追蹤中的票就附上：`fix PROJ-123: Correct teardown on sync event`
-- 位置在 type 與冒號之間，空格連接，不用括號。
-- 沒有對應票（順手修 typo、工具腳本、文件）就省略：`docs: Fix stale link in README`
-- repo 的 hook 若強制票號（見上節），以 hook 為準。
+機器可判定的規則已實作成 `scripts/commit_msg_lint.py`（純 stdlib）：
 
-## Scope
+```sh
+python3 scripts/commit_msg_lint.py <msgfile|->
+```
 
-- 只在「一個明顯的單字」能命名觸及範圍時加（`auth`、`export`、`ci`）；想不出單字就省略。
-- 票號與 scope 只擇一，優先票號。
-- subject 超過 50 字元時先捨 scope 保描述。
-- 部分 repo 的 hook 不接受括號 scope——先查本地規則。
+exit 0＝可提交；exit 1＝違規（逐條印出原因）；exit 2＝用法／I/O 錯誤。`--allow-footer` 放行 `Co-Authored-By`／`Signed-off-by`——僅在使用者明確要求作者行時使用。`--selftest` 內建逐規則的測資（每條規則一過一敗）。
 
-## Subject
+腳本判定的規則：subject 須符合 `<type>[ <TICKET>]: <description>`；type 小寫且在 12 型白名單內；票號以空格連接於 type 與冒號之間、不加括號；票號與 scope 互斥，擇一、優先票號；subject 全長 ≤50 字元（含 type／票號／scope）；描述首字大寫；subject 不以句點結尾；body 與 subject 之間空一行、每行 ≤72 字元；`Co-Authored-By`／`Signed-off-by` footer 須 `--allow-footer`。
 
-- 全長 ≤50 字元——含 type、票號、scope 在內；票號吃掉字元時精簡描述，不省票號。
-- type 小寫；描述（冒號後那段）首字大寫。
-- 祈使句。自測：subject 應能接完「If applied, this commit will ___」。
-- 結尾不加句點。
-
-## Body
-
-- 與 subject 之間空一行；每行 ≤72 字元換行。
-- 寫 what 與 why——how 讓 diff 自己說。
-- 判準：diff 本身看不出 why 才寫 body（例：「Node 16 已 EOL」）；看得出就整段省略。
-
-## Footer
-
-- 不加作者行（`Co-Authored-By`／`Signed-off-by`），除非使用者明確要求。
-- 破壞性變更用 `BREAKING CHANGE: <說明>`。
+留給人判斷的：type 的語意 adjudication（上表）、祈使句自測（「If applied, this commit will ___」）、diff 本身看不出 why 才寫 body、以及 repo 本地政策覆寫（見上節）。
 
 ## 範例
 

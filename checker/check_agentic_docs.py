@@ -65,11 +65,15 @@ Check categories
    (default loopback / any-address), and ``checks.forbid_local_paths`` flags
    single-machine absolute paths (``~/.`` , ``/Users/`` , ``/home/``).
 4. ``line-limit`` -- per-file maximum line counts from ``checks.line_limits``.
+   A limit whose key resolves to no file -- ``agents`` left ``null`` while
+   ``line_limits.agents`` is set -- is itself a ``line-limit`` finding.
 5. ``entrypoint`` -- each path in ``checks.entrypoints`` must exist; ``.py``
    files are additionally byte-compiled with ``py_compile``.
 6. ``doc-presence`` -- every path declared under ``docs`` must exist (a value
-   of ``null`` means "not used by this project" and is skipped). When
-   ``checks.require_resident_docs`` is on, a ``SELF-TEST.md`` must also exist
+   of ``null`` means "not used by this project" and is skipped). A key absent
+   from ``docs`` entirely is not scanned by any check -- a ``must_appear_in``
+   rule naming such a key raises a ``command-consistency`` finding instead.
+   When ``checks.require_resident_docs`` is on, a ``SELF-TEST.md`` must also exist
    in the directory holding the config file.
 7. ``iteration-continuity`` -- opt-in via ``checks.iteration_history.enabled``.
    Inside the requirements doc's Iteration History section (heading configurable
@@ -84,6 +88,24 @@ Check categories
    config declares. When ``ci.runners`` is declared non-empty, at least one
    marker must exist (the finding anchors to the workflow doc, or the readme);
    a marker when config declares no runners is flagged as well.
+9. ``path-crossref`` -- on by default via ``checks.path_crossref`` (an
+   explicit ``enabled: false`` switches it off), scoped to the ``docs`` keys
+   listed in ``checks.path_crossref.docs`` (default ``index`` / ``readme`` /
+   ``agents`` -- the resident docs a newcomer reads first). Every
+   repo-relative path such a doc cites -- in inline code or plain prose, but
+   never inside a fenced block, an HTML comment, a URL, or after ``~`` /
+   ``/`` / ``.`` -- must exist under the repo root, and a ``file.md#anchor``
+   citation must match a heading of that file (both sides slugified the way
+   link anchors are: lower-cased, punctuation dropped, spaces as hyphens).
+   Fenced code is exempt wholesale (sample commands cite ``<placeholders>``
+   and ``../``-style paths that are not repo-relative citations), lines
+   carrying the allow marker are exempt, and
+   ``checks.path_crossref.allow`` exempts cited paths by glob -- a bare
+   file-name citation such as ``config.json``, a deliberately absent hygiene
+   target such as ``tasks.json``, or a doc the project keeps no copy of.
+   A multi-segment token without an extension or trailing slash (``and/or``,
+   ``merge/pull``) is not a citation in plain prose; in inline code it is,
+   because a backticked token is a deliberate citation.
 
 Config validation
 -----------------
@@ -100,10 +122,12 @@ with a message naming the offending key and an honest remedy:
   ``docs-only``. A wrong type is
   an error -- never a silent coercion and never a traceback. A ``null`` on an
   optional field means "not provided": the optional list fields and the
-  ``harness_neutrality`` / ``iteration_history`` objects fall back to their
-  built-in default (empty lists and disabled objects -- except
-  ``checks.ipv4_allowlist``, whose default is the built-in loopback /
-  any-address allowlist), and the string fields with a built-in default
+  ``harness_neutrality`` / ``iteration_history`` / ``path_crossref`` objects
+  fall back to their built-in default (empty lists and disabled objects --
+  except ``checks.ipv4_allowlist``, whose default is the built-in loopback /
+  any-address allowlist, and ``checks.path_crossref``, whose default is
+  *enabled*, scanning the three resident-doc keys), and the string fields with
+  a built-in default
   (``iteration_history.heading``, ``bilingual.primary_heading`` /
   ``secondary_heading``) take that default. A ``null`` on a structural section
   (``docs``, ``id``, ``bilingual``, ``checks``, ``project``, ``line_limits``,
@@ -143,6 +167,7 @@ Pure standard library, Python 3.8+.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import os
 import py_compile
@@ -449,6 +474,15 @@ def validate_config(config: Dict) -> None:
         )
     if heading is None:
         iter_cfg["heading"] = "Iteration History"  # null == not provided
+
+    crossref = checks.get("path_crossref")
+    if crossref is not None and not isinstance(crossref, dict):
+        raise ConfigError("config field checks.path_crossref must be an object")
+    crossref = crossref or {}
+    # Default-on check: only an explicit boolean false switches it off.
+    require_bool(crossref, "enabled", "checks.path_crossref.enabled")
+    optional_str_list(crossref.get("docs"), "checks.path_crossref.docs")
+    optional_str_list(crossref.get("allow"), "checks.path_crossref.allow")
 
     # Declared-dependency checks. The opt-in checks are verified first so their
     # remedy (the disable switch) is the one shown when it applies; checks
@@ -1302,6 +1336,140 @@ def check_doc_presence(root: str, config: Dict, rel,
 
 
 # ---------------------------------------------------------------------------
+# 6b. path/section cross-references (default on, checks.path_crossref)
+# ---------------------------------------------------------------------------
+# A repo-relative path citation, optionally with a ``#heading`` anchor. The lookbehind
+# keeps the token from starting inside a longer token, or directly after ``~`` / ``/`` /
+# ``.``: home paths, absolute paths, and ``./``-style entries are not repo-relative
+# citations.
+CITE_RE = re.compile(
+    r"(?<![\w/~.-])"
+    r"([A-Za-z0-9_][\w.-]*(?:/[A-Za-z0-9_][\w.-]*)*)"
+    r"(?:#([A-Za-z0-9_][\w.-]*))?"
+)
+
+# Extensions that make a file-name citation unambiguous ("README.md" cites a file;
+# "v1.4.0" and "e.g." do not).
+CROSSREF_DOC_EXTS = (".md", ".py", ".sh", ".json", ".yml", ".yaml", ".txt", ".toml")
+
+MD_LINK_RE = re.compile(r"\]\(([^)\s]+)\)")
+
+
+def _mask_html_comments(text: str) -> str:
+    """Blank HTML-comment interiors, newlines preserved: line numbers stay stable."""
+    return re.sub(
+        r"<!--.*?-->",
+        lambda m: re.sub(r"[^\n]", " ", m.group(0)),
+        text,
+        flags=re.S,
+    )
+
+
+def _cited_path_like(token_raw: str, in_code: bool) -> bool:
+    """Whether a token counts as a cited path.
+
+    A trailing slash (``checker/``) or a known extension (``README.md``) is a citation
+    anywhere; a bare multi-segment token without either (``and/or``, ``merge/pull``)
+    only in inline code, where backticks mark a deliberate citation.
+    """
+    if token_raw.endswith("/"):
+        return True
+    if token_raw.lower().endswith(CROSSREF_DOC_EXTS):
+        return True
+    return in_code and "/" in token_raw
+
+
+def _heading_slug(text: str) -> str:
+    """The anchor form of a heading: lower-cased, punctuation dropped, spaces as hyphens."""
+    return re.sub(r"[^\w\- ]", "", text.lower()).replace(" ", "-")
+
+
+def _heading_slugs(abs_path: str, contents: Dict[str, List[str]]) -> Set[str]:
+    """Slug set of every ATX heading of the cited file, fences exempt."""
+    lines = contents.get(abs_path)
+    if lines is None:
+        try:
+            with open(abs_path, encoding="utf-8") as handle:
+                lines = handle.read().splitlines()
+        except OSError:
+            return set()
+    flags = in_code_block_flags(lines)
+    slugs: Set[str] = set()
+    for idx, line in enumerate(lines):
+        if flags[idx]:
+            continue
+        m = re.match(r" {0,3}#{1,6}\s+(.+?)\s*$", line)
+        if m:
+            slugs.add(_heading_slug(re.sub(r"\s+#+\s*$", "", m.group(1))))
+    return slugs
+
+
+def _cites_in(text: str, in_code: bool) -> List[Tuple[str, Optional[str]]]:
+    """(token, anchor) pairs in ``text``, path-like tokens only."""
+    out: List[Tuple[str, Optional[str]]] = []
+    for m in CITE_RE.finditer(text):
+        if _cited_path_like(m.group(1), in_code):
+            out.append((m.group(1), m.group(2)))
+    return out
+
+
+def check_path_crossref(root: str, config: Dict, rel,
+                        contents: Dict[str, List[str]]) -> List[Finding]:
+    """Verify the repo-relative paths and ``file.md#heading`` citations of the docs named
+    by ``checks.path_crossref.docs`` (default index/readme/agents).
+
+    Fenced blocks, HTML comments, URLs, home/absolute/``./``-prefixed tokens, and
+    allow-marked lines are out of scope; ``checks.path_crossref.allow`` exempts cited
+    paths by glob. An anchor is checked only for a cited ``.md`` file: its headings,
+    slugified both sides, must carry the anchor.
+    """
+    findings: List[Finding] = []
+    crossref = (config.get("checks", {}) or {}).get("path_crossref") or {}
+    if not crossref.get("enabled", True):
+        return findings
+    docs = doc_paths(config)
+    allow = crossref.get("allow") or []
+    keys = crossref.get("docs") or ("index", "readme", "agents")
+    slugs_cache: Dict[str, Set[str]] = {}
+    for key in keys:
+        path = resolve(root, docs.get(key))
+        if not path or path not in contents:
+            continue    # not declared or unreadable: doc-presence reports it
+        masked = _mask_html_comments("\n".join(contents[path]))
+        lines = masked.splitlines()
+        flags = in_code_block_flags(lines)
+        for lineno, line in enumerate(lines, start=1):
+            if (ALLOW_MARKER in contents[path][lineno - 1]
+                    or flags[lineno - 1]):
+                continue
+            clean = URL_RE.sub(" ", line)
+            plain = re.sub(r"`[^`]+`", lambda m: " " * len(m.group(0)), clean)
+            citations = set(_cites_in(plain, False))
+            for span in re.finditer(r"`([^`]+)`", clean):
+                citations.update(_cites_in(span.group(1), True))
+            for token_raw, anchor in sorted(citations):
+                token = token_raw.rstrip("/")
+                if any(fnmatch.fnmatch(token, pattern) for pattern in allow):
+                    continue
+                target = os.path.join(root, token)
+                if not os.path.exists(target):
+                    findings.append(Finding(
+                        rel(path), lineno, "path-crossref",
+                        f"cited path '{token}' does not exist",
+                    ))
+                    continue
+                if anchor and token_raw.lower().endswith(".md"):
+                    if token not in slugs_cache:
+                        slugs_cache[token] = _heading_slugs(target, contents)
+                    if _heading_slug(anchor) not in slugs_cache[token]:
+                        findings.append(Finding(
+                            rel(path), lineno, "path-crossref",
+                            f"cited heading '#{anchor}' not found in '{token}'",
+                        ))
+    return findings
+
+
+# ---------------------------------------------------------------------------
 # Driver
 # ---------------------------------------------------------------------------
 def run(config_path: str, root_override: Optional[str]) -> int:
@@ -1338,6 +1506,9 @@ def run(config_path: str, root_override: Optional[str]) -> int:
     for path in targets:
         findings.extend(check_neutrality(config, rel, path, contents[path], deny))
 
+    # Path/section cross-references of the resident docs the knob names.
+    findings.extend(check_path_crossref(root, config, rel, contents))
+
     # Stable ordering: file, then line, then category, then message.
     findings.sort(key=lambda f: (f.path, f.line, f.category, f.message))
     for finding in findings:
@@ -1353,6 +1524,7 @@ def run(config_path: str, root_override: Optional[str]) -> int:
         "line-limit",
         "entrypoint",
         "doc-presence",
+        "path-crossref",
     )
     counts: Dict[str, int] = {}
     for finding in findings:

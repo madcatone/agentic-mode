@@ -42,6 +42,11 @@
       "enabled": false,
       "heading": "Iteration History"
     },
+    "path_crossref": {
+      "enabled": true,
+      "docs": ["index", "readme", "agents"],
+      "allow": []
+    },
     "commands": [
       {
         "run": "python3 -m pytest",

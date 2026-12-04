@@ -11,6 +11,22 @@ flags. Never creates or modifies a file.
 ``--selftest`` runs against temporary directories only. Exit 0 is a
 successful report or a passing selftest, 1 is a failed selftest, 2 is a
 usage error. Pure standard library.
+
+Machine verdicts (so the SKILL.md prose tables can cite the output instead
+of restating the thresholds):
+
+``length_verdict``
+    From ``claude_md_lines``: ``pass`` at 80 or fewer, ``P2`` at 81-150,
+    ``P1`` at 151-200, ``P0`` above 200. ``skip`` for a pointer file,
+    ``unknown`` when the count is unavailable.
+``pointer_finding`` rows
+    One per dangling ``See @`` target (status other than ``exists``): ``P0``.
+    Two or more ``See @`` lines: ``P2``. A live pointer whose token differs
+    from ``pointer_import`` while a preferred AGENTS.md exists: ``P1``.
+``secret_pattern`` rows
+    ``line N <label>`` per candidate secret line, ``sk-`` ``AKIA``
+    ``private-key`` ``ghp_`` ``xox`` ``assigned-secret``. The value is
+    never printed.
 """
 
 from __future__ import annotations
@@ -32,11 +48,11 @@ _ASSIGN = re.compile(
     r"(?i)\b(?:api[_-]?key|secret|token|password|passwd|pwd)\b\s*[:=]\s*(\S+)"
 )
 _PREFIXES = (
-    re.compile(r"\bsk-[A-Za-z0-9]{10,}\b"),
-    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
-    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
-    re.compile(r"\bghp_[A-Za-z0-9]{20,}\b"),
-    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
+    ("sk-", re.compile(r"\bsk-[A-Za-z0-9]{10,}\b")),
+    ("AKIA", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("private-key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    ("ghp_", re.compile(r"\bghp_[A-Za-z0-9]{20,}\b")),
+    ("xox", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
 )
 _MACHINE = (
     re.compile(r"(?:^|[\s`'\"=(])/(?:Users|home)/[A-Za-z0-9._-]+"),
@@ -60,6 +76,9 @@ class Report(NamedTuple):
     secret_lines: List[int]
     machine_path_lines: List[int]
     pointer_targets: List[Tuple[str, str]]
+    length_verdict: str
+    pointer_findings: List[Tuple[str, str, str]]
+    secret_patterns: List[Tuple[int, str]]
 
 
 def env_home() -> Path:
@@ -133,13 +152,30 @@ def _assigned_secret(value: str) -> bool:
 
 
 def secret_line_numbers(text: str) -> List[int]:
+    """Line numbers of candidate secret lines (values are never printed)."""
     found: List[int] = []
     for index, line in enumerate(text.splitlines(), start=1):
         assigned = any(
             _assigned_secret(match.group(1)) for match in _ASSIGN.finditer(line)
         )
-        if assigned or any(pattern.search(line) for pattern in _PREFIXES):
+        if assigned or any(pattern.search(line) for _label, pattern in _PREFIXES):
             found.append(index)
+    return found
+
+
+def secret_line_patterns(text: str) -> List[Tuple[int, str]]:
+    """(line, label) per candidate secret line, label in {sk-, AKIA,
+    private-key, ghp_, xox, assigned-secret}. The value is never included."""
+    found: List[Tuple[int, str]] = []
+    for index, line in enumerate(text.splitlines(), start=1):
+        assigned = any(
+            _assigned_secret(match.group(1)) for match in _ASSIGN.finditer(line)
+        )
+        labels = [name for name, pattern in _PREFIXES if pattern.search(line)]
+        if labels:
+            found.append((index, labels[0]))
+        elif assigned:
+            found.append((index, "assigned-secret"))
     return found
 
 
@@ -216,6 +252,46 @@ def pointer_import(claude_file: Path, agents_file: Path) -> str:
     return agents_abs.as_posix()
 
 
+def length_verdict(lines: str, kind: str) -> str:
+    """pass | P2 | P1 | P0 | skip | unknown, per the length thresholds."""
+    if kind == "pointer":
+        return "skip"
+    if not lines.isdigit():
+        return "unknown"
+    count = int(lines)
+    if count <= 80:
+        return "pass"
+    if count <= 150:
+        return "P2"
+    if count <= 200:
+        return "P1"
+    return "P0"
+
+
+def pointer_findings(
+    targets: Sequence[Tuple[str, str]],
+    pointer_import: str,
+    preferred: Optional[Path],
+) -> List[Tuple[str, str, str]]:
+    """Machine severity rows for the See @ targets.
+
+    A target with any status other than exists is P0 (dangling or
+    unreadable). Two or more See @ lines are P2 duplication. A single live
+    pointer whose token differs from pointer_import, while a preferred
+    AGENTS.md exists, is P1.
+    """
+    out: List[Tuple[str, str, str]] = []
+    for token, status in targets:
+        if status != "exists":
+            out.append(("P0", token, status))
+    if len(targets) >= 2:
+        out.append(("P2", "-", "%d See @ lines" % len(targets)))
+    if (len(targets) == 1 and targets[0][0] != pointer_import
+            and preferred is not None):
+        out.append(("P1", targets[0][0], "token differs from pointer_import"))
+    return out
+
+
 def _first_file(paths: Sequence[Path]) -> Optional[Path]:
     for path in paths:
         if classify_path(path) == "exists":
@@ -238,21 +314,25 @@ def detect(home: Path, config_dir: Optional[Path]) -> Report:
         kind = kind_of(text)
         lines = str(len(text.splitlines()))
         secrets = secret_line_numbers(text)
+        patterns = secret_line_patterns(text)
         machines = machine_path_line_numbers(text)
         targets = pointer_targets(claude, text) if kind == "pointer" else []
     elif status == "missing":
         kind = "missing"
         lines = "0"
         secrets = []
+        patterns = []
         machines = []
         targets = []
     else:
         kind = status
         lines = "-"
         secrets = []
+        patterns = []
         machines = []
         targets = []
     preferred = _first_file((agents, codex))
+    import_value = pointer_import(claude, preferred) if preferred else "-"
     return Report(
         claude_status=status,
         claude_path=claude,
@@ -264,10 +344,13 @@ def detect(home: Path, config_dir: Optional[Path]) -> Report:
         codex_path=codex,
         codex_status=classify_path(codex),
         preferred=preferred,
-        pointer_import=pointer_import(claude, preferred) if preferred else "-",
+        pointer_import=import_value,
         secret_lines=secrets,
         machine_path_lines=machines,
         pointer_targets=targets,
+        length_verdict=length_verdict(lines, kind),
+        pointer_findings=pointer_findings(targets, import_value, preferred),
+        secret_patterns=patterns,
     )
 
 
@@ -302,6 +385,14 @@ def render(report: Report) -> str:
         )
     else:
         rows.append("pointer_target: -")
+    rows.append("length_verdict: {0}".format(
+        length_verdict(report.claude_lines, report.claude_kind)))
+    for severity, token, detail in report.pointer_findings:
+        rows.append("pointer_finding: {0} {1} {2}".format(severity, token, detail))
+    if not report.pointer_findings:
+        rows.append("pointer_finding: none")
+    for line_no, label in report.secret_patterns:
+        rows.append("secret_pattern: line {0} {1}".format(line_no, label))
     return "\n".join(rows) + "\n"
 
 
@@ -397,6 +488,7 @@ def selftest() -> int:
         _case_unreadable(check, root / "unreadable")
         _case_agents_symlink_prefers_agents(check, root / "agents-link")
         _case_pointer_target_statuses(check, root / "ptr-status")
+        _case_length_verdict_boundaries(check)
         _case_cli_and_env(check, root / "cli")
     if check.fails:
         for failure in check.fails:
@@ -529,6 +621,15 @@ def _case_prose_lines_and_flags(check: _Check, home: Path) -> None:
     check.true("prose target row", "pointer_target: -\n" in rendered)
     check.not_in("prose hides secret", secret, rendered)
     check.not_in("prose hides assigned secret", "abcd1234efgh", rendered)
+    check.true("prose length verdict", "length_verdict: pass\n" in rendered)
+    check.eq("prose length verdict value", length_verdict(report.claude_lines,
+                                                          report.claude_kind),
+             "pass")
+    check.true("prose secret pattern row",
+               "secret_pattern: line 5 sk-\n" in rendered)
+    check.true("prose assigned-secret row",
+               "secret_pattern: line 4 assigned-secret\n" in rendered)
+    check.not_in("prose hides secret value in patterns", secret, rendered)
     one_line = "See @AGENTS.md"
     _write(home / ".claude" / "CLAUDE.md", one_line)
     no_nl = detect(home, None)
@@ -570,6 +671,25 @@ def _case_pointer_and_dangling(check: _Check, home: Path) -> None:
         dangling.pointer_targets,
         [("missing.md", "missing"), ("/no/such.md", "missing")],
     )
+    check.eq(
+        "dangling findings P0 and P2",
+        dangling.pointer_findings,
+        [("P0", "missing.md", "missing"), ("P0", "/no/such.md", "missing"),
+         ("P2", "-", "2 See @ lines")],
+    )
+    check.true(
+        "dangling finding rows",
+        "pointer_finding: P0 missing.md missing\n" in render(dangling)
+        and "pointer_finding: P2 - 2 See @ lines\n" in render(dangling),
+    )
+    _write(home / ".claude" / "CLAUDE.md", "See @../.codex/AGENTS.md\n")
+    mismatch = detect(home, None)
+    check.eq("mismatch findings", mismatch.pointer_findings,
+             [("P0", "../.codex/AGENTS.md", "missing"),
+              ("P1", "../.codex/AGENTS.md", "token differs from pointer_import")])
+    _write(home / ".claude" / "CLAUDE.md", "See @../.agents/AGENTS.md\n")
+    matched = detect(home, None)
+    check.eq("matched findings", matched.pointer_findings, [])
 
 
 def _case_not_a_file_and_broken_symlink(check: _Check, home: Path) -> None:
@@ -696,6 +816,18 @@ def _case_unreadable(check: _Check, home: Path) -> None:
     check.eq("unreadable status", report.claude_status, "unreadable")
     check.eq("unreadable lines", report.claude_lines, "-")
     check.not_in("unreadable hides body", "secret text", render(report))
+
+
+def _case_length_verdict_boundaries(check: _Check) -> None:
+    """Threshold boundaries of length_verdict, unit-level."""
+    check.eq("lv pass at 80", length_verdict("80", "prose"), "pass")
+    check.eq("lv P2 at 81", length_verdict("81", "prose"), "P2")
+    check.eq("lv P2 at 150", length_verdict("150", "prose"), "P2")
+    check.eq("lv P1 at 151", length_verdict("151", "prose"), "P1")
+    check.eq("lv P1 at 200", length_verdict("200", "prose"), "P1")
+    check.eq("lv P0 at 201", length_verdict("201", "prose"), "P0")
+    check.eq("lv skip for pointer", length_verdict("50", "pointer"), "skip")
+    check.eq("lv unknown", length_verdict("-", "unreadable"), "unknown")
 
 
 def _case_cli_and_env(check: _Check, root: Path) -> None:

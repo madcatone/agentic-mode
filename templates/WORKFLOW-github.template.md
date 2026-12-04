@@ -5,24 +5,18 @@ AGENTS Development Commands), the prefix, and the bilingual conditionals. The Te
 lines stay as they are. Do NOT re-author the review-loop body.
 CI-RUNNERS line: resolve `{{CI_RUNNERS}}` from config `ci.runners` (comma-separated runner names,
 e.g. when pipelines run on an external runner). When config declares no `ci.runners`, DELETE two
-lines, the CI-runners line and the whole `Single source of truth` sentence under it, and leave one blank line where they stood. The doc gate
-checks the `ci-runners:` marker against config.
+lines, the CI-runners line and the whole `Single source of truth` sentence under it, and leave one blank line where they stood — gate-checked against config.
 `{{TEST_CMD}}`: a target with no tests deletes the words `; tests` together
 with the backtick-wrapped `{{TEST_CMD}}` that follows them, from the Iron Rules
 bullet that lists the commands, and keeps the rest of the bullet.
 `{{IF_BILINGUAL: <text>}}`: a keep-or-delete region for `bilingual.enabled`. With it false,
 delete the whole marker together with the space before it. With it true, keep the text and drop
 only the markers.
-NOTE: initially a structural mirror of the GitLab variant; since validated end-to-end in a real
-adoption (bootstrap through multiple tagged releases, including a CI-runner migration). Treat
-deviations found in your own use as bugs to report upstream.
+Deviations found in your own use are bugs to report upstream.
 BILINGUAL dual-language external replies apply ONLY when config bilingual.enabled == true.
 `gh` appears here because this is the GitHub platform doc — it is the ONLY doc allowed to name it.
 Harness-neutral otherwise: never name a specific agent product or model.
-Template-Source: agentic-bootstrap/WORKFLOW-github@v4  (@v4: with no runners in config the sentence
-under the CI-runners line goes too; commands run `python3`; the ID example uses three digits; the
-all-green line exempts a command that failed before the change; the header states the cut for a
-target with no tests and both renderings of the bilingual conditional)
+Template-Source: agentic-bootstrap/WORKFLOW-github@v4
 Rendered copies keep the Template-Source lines in a comment at the top of the file; the rest of this header is not rendered.
 -->
 
@@ -33,7 +27,7 @@ Rendered copies keep the Template-Source lines in a comment at the top of the fi
 This document is the authoritative GitHub workflow rule for anyone (human or agent) working in this repo. Read it before touching issues, branches, commits, or PRs. It complements `README.md` and `AGENTS.md` (code/scope/test discipline) — this file focuses on the issue → branch → commit → pull request (PR) → review loop. Assume the reader is new and has no chat history. All commands run from the repo root.
 
 CI runners executing this repo's pipelines: {{CI_RUNNERS}} <!-- ci-runners: {{CI_RUNNERS}} -->
-Single source of truth: `agentic-mode/config.json` (`ci.runners`). To change runners, change the config **and** this line in the same PR — the doc gate verifies the marker against config.
+Single source of truth: `agentic-mode/config.json` (`ci.runners`). To change runners, change the config **and** this line in the same PR.
 
 ## 0. Iron Rules (apply in every context)
 
@@ -67,7 +61,6 @@ EOF
 
 **Style:**
 - Match the issue author's language in the reply. {{IF_BILINGUAL: reply in the author's language.}}
-- Each comment is self-contained; do not assume the reader saw the previous one.
 - Cite code as `path/to/file:LINE` so the reviewer can click through.
 - Give concrete evidence — commit SHA, fingerprint, measured numbers — not "much faster" / "looks fine."
 - Do not reference "the plan" — the user cannot see plan-mode content.

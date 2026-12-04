@@ -1,0 +1,1 @@
+{"tool_name":"Bash","tool_input":{"command":"herdr agent list; herdr workspace close w1"}}

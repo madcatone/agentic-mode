@@ -47,6 +47,11 @@ carry a vendored copy. The canon is authoritative in one direction:
 3. `python3 scripts/sync_plugins.py --check` must exit 0. Never hand-edit a
    vendored copy under `plugins/` for a plugin that is in the sync MANIFEST.
 
+The five playbook plugins keep their own `SKILL.md` frontmatter and take their
+body verbatim from the matching `playbooks/*.md` canon file; `agentic-bootstrap`
+vendors the RUNBOOK, the doctrine (`reference/BOOTSTRAP-CORE.md`), the checker,
+the templates, and the render check.
+
 `fable5`, `commander`, `idea-to-spec`, `pstack`, `team-kit`, and
 `global-claude` are self-canonical: no neutral playbook counterpart, not in
 the sync MANIFEST, edited in place. Add a marketplace entry for a new

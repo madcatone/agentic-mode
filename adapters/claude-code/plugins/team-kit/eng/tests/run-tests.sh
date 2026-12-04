@@ -99,6 +99,53 @@ rgo_case rgo-textconv-deny      rgo-textconv.json  deny "--textconv"
 # parse failure -> deny
 rgo_case rgo-invalid-deny       rgo-invalid.json   deny "parse"
 
+# --- observer-redlines.sh ----------------------------------------------------
+# obr_case <name> <fixture> allow|deny [reason-substring] — same wire contract
+# as rgo_case but for the observer red-line hook: allow = silent allow, deny =
+# one-line deny JSON whose reason carries the named substring.
+OBR=$ENG/observer-redlines.sh
+obr_case() {
+  out=$(sh "$OBR" < "$FIX/$2" 2>/dev/null); rc=$?
+  if [ "$3" = allow ]; then
+    if [ -z "$out" ] && [ "$rc" -eq 0 ]; then okc "$1"; else badc "$1" "expected silent allow, got rc=$rc out=[$out]"; fi
+    return
+  fi
+  dec=$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision // empty' 2>/dev/null)
+  reason=$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty' 2>/dev/null)
+  n=$(printf '%s' "$out" | grep -c '' 2>/dev/null)
+  verdict=ok
+  [ "$rc" -eq 0 ] || verdict="exit $rc"
+  [ "$dec" = deny ] || verdict="decision=$dec"
+  [ "$n" -eq 1 ] || verdict="lines=$n"
+  if [ $# -ge 4 ]; then
+    case $reason in *"$4"*) ;; *) verdict="reason lacks '$4'" ;; esac
+  fi
+  if [ "$verdict" = ok ]; then okc "$1"; else badc "$1" "$verdict out=[$out]"; fi
+}
+
+# parse failure -> deny
+obr_case obr-parse-fail-deny obr-parse-fail.json deny "parse"
+# non-herdr commands allow (the observer's other shell usage is not gated here)
+obr_case obr-nonherdr-allow obr-nonherdr-allow.json allow
+# L146: target-taking verbs need an explicit target right after the verb
+obr_case obr-agent-read-allow obr-agent-read-allow.json allow
+obr_case obr-agent-wait-allow obr-agent-wait-allow.json allow
+obr_case obr-agent-list-allow obr-agent-list-allow.json allow
+obr_case obr-agent-rename-allow obr-agent-rename-allow.json allow
+obr_case obr-pane-run-allow obr-pane-run-allow.json allow
+obr_case obr-pane-split-allow obr-pane-split-allow.json allow
+obr_case obr-agent-read-notarget-deny obr-agent-read-notarget-deny.json deny "explicit target"
+obr_case obr-agent-read-flagtarget-deny obr-agent-read-flagtarget-deny.json deny "explicit target"
+obr_case obr-pane-close-notarget-deny obr-pane-close-notarget-deny.json deny "explicit target"
+# L150: forbidden commands, any form
+obr_case obr-server-stop-deny obr-server-stop-deny.json deny "forbidden"
+obr_case obr-server-stop-force-deny obr-server-stop-force-deny.json deny "forbidden"
+obr_case obr-workspace-close-deny obr-workspace-close-deny.json deny "forbidden"
+# compound/substitution smuggling is still scanned
+obr_case obr-pipe-smuggle-deny obr-pipe-smuggle-deny.json deny "forbidden"
+obr_case obr-semi-smuggle-deny obr-semi-smuggle-deny.json deny "forbidden"
+obr_case obr-subshell-smuggle-deny obr-subshell-smuggle-deny.json deny "forbidden"
+
 # --- verify-on-stop.sh ------------------------------------------------------
 # vos_allow <name> <fixture> [KEY=VAL...] — expect {} and exit 0
 vos_allow() {

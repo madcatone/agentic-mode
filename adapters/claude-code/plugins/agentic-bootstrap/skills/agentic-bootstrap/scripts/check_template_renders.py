@@ -31,6 +31,14 @@ no marker survives a render in any state. A marker inside a code fence or inline
 marker to this script, and it is reported as residue: it would survive every render, so a
 template cannot show the syntax in an example.
 
+What T1 additionally proves, the header states: the conditional-substitution paragraphs in the
+template headers quote the body words they rewrite for four target states (no-entry-point,
+no-tests, no-runtime-placeholders, light-profile). Each quoted anchor must occur in the
+template body, markup-insensitively (the `*` emphasis and backticks either side may differ); a
+stale paragraph goes red on the header line that quotes the anchor. A paragraph quoting nothing
+mechanically checkable (VALIDATION's light-profile sentence names no body text) is deliberately
+not in play.
+
 What T1 does not go red for: a list marker, a blockquote marker or an empty table cell that a
 dropped region leaves on its line (doctrine :193 defines no such line), and an ATX heading
 inside a list item, which is not known as a heading line.
@@ -181,6 +189,7 @@ class Parsed(NamedTuple):
     name: str
     version: Optional[int]
     body: str
+    header: str                         # the template's header comment; body precedes line0
     line0: int                          # 1-based number of the body's first line
     tokens: Tuple[Token, ...]
     regions: Tuple[Region, ...]
@@ -410,7 +419,8 @@ def parse_template(name: str, text: str, rel: str) -> Template:
     findings: List[Finding] = []
     newlines, body = split_header(text)
     line0 = newlines + 1
-    src = SOURCE_RE.search(text[:len(text) - len(body)])
+    header = text[:len(text) - len(body)]
+    src = SOURCE_RE.search(header)
     version = int(src.group(2)) if src else None
     toks, problems = lex(body)
     tokens = [t._replace(line=t.line + newlines) for t in toks]
@@ -477,7 +487,7 @@ def parse_template(name: str, text: str, rel: str) -> Template:
             inside = any(r.if_e <= a and end <= r.end_s for r in regions)
             frame.append(-1 if inside else len(re.findall(r"\w", bare)))
             skel_lines.append("".join(skel[a:b]))
-        parsed = Parsed(name, version, body, line0, tuple(tokens), tuple(regions),
+        parsed = Parsed(name, version, body, header, line0, tuple(tokens), tuple(regions),
                         tuple(line_spans(body)), tuple(skel_lines), tuple(frame))
     return Template(name, version, parsed, tuple(findings))
 
@@ -797,11 +807,73 @@ def residue_findings(tmpl: Parsed, rel: str) -> Tuple[List[Finding], int]:
     return out, renders
 
 
+# ---------------------------------------------------------------- 7b. header states
+# The conditional-substitution paragraphs in the template headers (the RUNBOOK Phase-A/B
+# render instructions beyond the {{IF}} regions and bilingual spans) quote the exact body
+# words they rewrite. Each state lists, per template, the anchors the header quotes for
+# that condition; the state is real when every anchor occurs in the template body once
+# formatting markup (`*`, `` ` ``) is ignored on both sides. A header paragraph whose
+# anchor the body no longer carries is stale, and the finding sits on the header line
+# that quotes the anchor, so it names the paragraph to fix.
+_HEADER_MARKS = str.maketrans({"*": "", "`": ""})
+
+HEADER_STATES = {
+    "no-entry-point": {
+        "AGENTIC-MODE": ("which entry point to pick", "which entry point do I pick",
+                         "(the command / key / endpoint / API)",
+                         "What should users type, press, see, or call?"),
+        "AGENTS": ("{{PRIMARY_ENTRY}}", "Code edited.", "iff a user-visible command/entry changed"),
+        "README": ("Edit the code.",),
+        "REQUIREMENTS": ("Current User Flows", "`{{PRIMARY_ENTRY}}` builds/compiles"),
+        "VALIDATION": ("function, class, or module added or changed",
+                        "which existing flows were touched"),
+    },
+    "no-tests": {
+        "AGENTS": ("(build/test/gate)", "{{TESTS_DIR}}", "{{FIXTURES_DIR}}"),
+        "REQUIREMENTS": ("{{test_suite}} passes",),
+        "VALIDATION": ("one-line case description per added test",),
+        "WORKFLOW-github": ("; tests", "`{{TEST_CMD}}`"),
+        "WORKFLOW-gitlab": ("; tests", "`{{TEST_CMD}}`"),
+    },
+    "no-runtime-placeholders": {
+        "AGENTIC-MODE": ("replace any placeholder",),
+        "AGENTS": ("Use runtime placeholders",),
+        "README": ("{{RUNTIME_PLACEHOLDERS}}",),
+        "USER_GUIDE-web": ("Provide {{RUNTIME_PLACEHOLDERS}}",),
+    },
+    "light-profile": {
+        "AGENTS": ("{{LIGHT_PROFILE_NOTE_OR_DELETE}}",),
+        "SELF-TEST": ("Relaxed under the `light` co-op profile.",),
+    },
+}
+
+
+def header_state_findings(tmpl: Template, rel: str) -> List[Finding]:
+    """Every anchor the header quotes for a state's condition must occur in the template
+    body (markup-insensitively). The finding sits on the header line that quotes the
+    anchor, so a stale paragraph names itself."""
+    if tmpl.parsed is None:
+        return []
+    body = tmpl.parsed.body.translate(_HEADER_MARKS)
+    header = tmpl.parsed.header.translate(_HEADER_MARKS)
+    out: List[Finding] = []
+    for state, templates in HEADER_STATES.items():
+        for anchor in templates.get(tmpl.name, ()):
+            if anchor.translate(_HEADER_MARKS) in body:
+                continue
+            at = header.find(anchor.translate(_HEADER_MARKS))
+            line = header.count("\n", 0, at) + 1 if at >= 0 else 0
+            out.append(Finding(rel, line, "header-substitution",
+                               "the '%s' state's header paragraph quotes %r, which the "
+                               "body does not carry" % (state, anchor)))
+    return out
+
+
 def template_report(canon: Dict[str, Template], base: str = "templates") -> Report:
-    """T1: every template's structure findings, then the path rule and the render of each
-    template whose regions can be trusted."""
+    """T1: every template's structure findings, then the path rule, the render of each
+    template whose regions can be trusted, and the header states."""
     findings = structure_findings(canon)
-    stats = {"files": len(canon), "regions": 0, "renders": 0}
+    stats = {"files": len(canon), "regions": 0, "renders": 0, "anchors": 0}
     for name, tmpl in canon.items():
         rel = "%s/%s.template.md" % (base, name)
         if tmpl.parsed is None:
@@ -811,7 +883,10 @@ def template_report(canon: Dict[str, Template], base: str = "templates") -> Repo
         found, renders = residue_findings(tmpl.parsed, rel)
         findings += found
         stats["renders"] += renders
+        findings += header_state_findings(tmpl, rel)
+        stats["anchors"] += sum(len(t.get(name, ())) for t in HEADER_STATES.values())
     return Report(findings, [], stats)
+
 
 
 # ---------------------------------------------------------------- 8. T2
@@ -840,8 +915,8 @@ def state_from_config(config: dict) -> State:
 
 
 def discover_docs(root: str) -> List[Doc]:
-    """Every doc rendered from a template carries its Template-Source marker (RUNBOOK :413),
-    and so does a doc that gained the template's pieces (RUNBOOK :378)."""
+    """Every doc rendered from a template carries its Template-Source marker (RUNBOOK :300),
+    and so does a doc that gained the template's pieces (RUNBOOK :448)."""
     docs: List[Doc] = []
 
     def unreadable(exc: OSError) -> None:       # a directory that cannot be listed is not a clean target
@@ -860,7 +935,7 @@ def discover_docs(root: str) -> List[Doc]:
             if note is None:
                 continue                  # a hand-written doc carries no marker: nothing to prove
             src = SOURCE_RE.search(note.group(1))
-            # RUNBOOK :403: the Template-Source note is not searched: it quotes a stand-in
+            # RUNBOOK :290: the Template-Source note is not searched: it quotes a stand-in
             docs.append(Doc(os.path.relpath(os.path.join(dirpath, fn), root), src.group(1) if src else "",
                             int(src.group(2)) if src else None,
                             text.count("\n", 0, note.start(1) + src.start()) + 1 if src else 1,
@@ -968,7 +1043,7 @@ def prove_region(tmpl: Parsed, doc: Doc, region: Region, st: State, rel: str) ->
     notice: Optional[Finding] = None
     ran = False
     if st.value(region.placeholder) is not None:
-        if first is not None and not carries(doc.norm.text, first):    # RUNBOOK :403: must be in the doc
+        if first is not None and not carries(doc.norm.text, first):    # RUNBOOK :290: must be in the doc
             if first.weight < MIN_WEIGHT:
                 notice = unproven("the first branch of the %s is too short to search for"
                                   % _where(tmpl, region))
@@ -982,7 +1057,7 @@ def prove_region(tmpl: Parsed, doc: Doc, region: Region, st: State, rel: str) ->
                     notice = unproven("the first branch of the %s is not in this doc, and the doc "
                                       "does not carry the template's text around that place: check it "
                                       "by hand" % _where(tmpl, region), _excerpt(first)[1:-1])
-        # RUNBOOK :403: the stand-in must be gone
+        # RUNBOOK :290: the stand-in must be gone
         patterns = [stand]
         if stand is not None:
             patterns += stand_in_pieces(region.first, region.stand, bind)
@@ -1051,7 +1126,7 @@ def check_target(root: str, canon: Dict[str, Template]) -> Report:
         stats["docs"] += 1
         tmpl = canon.get(doc.name)
         if tmpl is None or tmpl.version != doc.version:
-            # RUNBOOK :393: the docs must first be at the toolkit's current template versions
+            # RUNBOOK :468: the docs must first be at the toolkit's current template versions
             findings.append(Finding(doc.display, doc.marker, "target-template-version" if tmpl else
                                     "target-unknown-template", "rendered from %s@v%s; this toolkit "
                                     "carries %s" % (doc.name, doc.version, "%s@v%s" % (doc.name, tmpl.version)
@@ -1092,6 +1167,7 @@ class Mutation(NamedTuple):
     expect: Optional[str]  # the category that must go red; None: the edit is no fault, nothing may
     offset: int = 0       # finding line = line of `find` in the real file + offset
     where: str = ""       # ... unless the finding lands in another file (R1)
+    line_find: str = ""   # when set, the expected finding line is the line carrying it
 
 
 T1 = (
@@ -1148,6 +1224,31 @@ T1 = (
              "{{END IF}}",
              "> {{IF ARCHITECTURE_PATH}}<!-- Reconcile this list with `{{ARCHITECTURE_PATH}}` components[]. -->"
              "{{END IF}}\n> ===", "region-in-heading"),
+    Mutation("F2", "header's no-entry-point quote gone from the body", "templates",
+             "AGENTIC-MODE.template.md",
+             "1. What does this project do, and which entry point do I pick for "
+             "{{PRIMARY_USE_CASE}}?",
+             "1. What does this project do, and which entry do I pick for "
+             "{{PRIMARY_USE_CASE}}?",
+             "header-substitution", 0, "", "which entry point do I pick"),
+    Mutation("F2", "header's no-tests quote gone from the body", "templates",
+             "WORKFLOW-github.template.md",
+             "; tests `{{TEST_CMD}}`.", "during `{{BUILD_CMD}}`.",
+             "header-substitution", 0, "", "`{{TEST_CMD}}`: a target with no tests"),
+    Mutation("F2", "header's no-runtime-placeholders quote gone from the body", "templates",
+             "AGENTIC-MODE.template.md",
+             "It is project-neutral — replace any placeholder such as `<package.name>`",
+             "It is project-neutral — resolve any placeholder such as `<package.name>`",
+             "header-substitution", 0, "", "`replace any placeholder` up to"),
+    Mutation("F2", "header's light-profile slot gone from the body", "templates",
+             "AGENTS.template.md",
+             " evidence: numbers/fingerprint/issue-MR link). {{LIGHT_PROFILE_NOTE_OR_DELETE}}",
+             " evidence: numbers/fingerprint/issue-MR link.",
+             "header-substitution", 0, "", "`{{LIGHT_PROFILE_NOTE_OR_DELETE}}`: under"),
+    Mutation("F2", "misspelled bilingual marker", "templates", "WORKFLOW-github.template.md",
+             "{{IF_BILINGUAL: post both languages.}}",
+             "{{IF_BILINGUAL post both languages.}}",
+             "marker-malformed"),
 )
 T2 = (
     Mutation("F4", "stand-in put back beside the ported region", "example", "AGENTS.md",
@@ -1237,7 +1338,8 @@ def _anchor_line(mut: Mutation) -> int:
     with the mutation."""
     origin = TEMPLATES_DIR if mut.tree == "templates" else EXAMPLE_DIR
     text = read(os.path.join(origin, mut.file))
-    return text.count("\n", 0, text.index(mut.find)) + 1 + mut.offset
+    needle = mut.line_find or mut.find
+    return text.count("\n", 0, text.index(needle)) + 1 + mut.offset
 
 
 def _write_config(dest: str, st: State) -> None:

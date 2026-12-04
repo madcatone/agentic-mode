@@ -86,14 +86,7 @@ Do not invent project names, hosts, absolute machine paths, or secrets in the bo
 
 Take this branch when `claude_md_status` is `exists`. Read the file. Do not edit it in this step.
 
-Read `pointer_target` for every `See @` line. A target is live only when its status is `exists`.
-
-- `exists` — the path is a file.
-- `missing` — nothing is at the path. Dangling. P0.
-- `not_a_file` — the path exists and is not a file. Dangling. P0.
-- `broken_symlink` — the path is a symlink and its target is absent. Dangling. P0. Do not create the missing target.
-- `unreadable` — the path could not be stat'd. P0. Do not call it live and do not call it missing.
-- `unresolved` — the token could not be resolved, for example `~nosuchuser/AGENTS.md`. P0. Do not guess a home directory.
+Read `pointer_target` rows together with the machine verdicts. The detector emits `length_verdict`, `pointer_finding`, and `secret_pattern` rows. A target with any status other than `exists` is a P0 `pointer_finding` (dangling or unreadable: never create the missing target, never guess a home directory). Two or more `See @` lines are a P2 duplication finding. A single live pointer whose token differs from `pointer_import`, while a preferred AGENTS.md exists, is a P1 finding; propose retargeting to `pointer_import` and quote both tokens.
 
 A pointer with exactly one live target whose token equals `pointer_import` needs no change. Say so in a short report. Still list both AGENTS.md statuses. Two or more `See @` lines are P2 duplication: keep the one that equals `pointer_import` when that target is live, otherwise keep the first live target.
 
@@ -105,12 +98,7 @@ For `empty` and `prose`, write the report below. Check every item. A clean item 
 
 ### Length
 
-Use `claude_md_lines`. Skip this item for `kind: pointer`.
-
-- 80 or fewer: pass.
-- 81–150: P2. Name the sections to cut.
-- 151–200: P1. Same, plus the line count.
-- More than 200: P0. A global file this long is loaded into every session.
+Use `length_verdict` from the detector output: `pass`, `P2`, `P1`, or `P0`. Skip this item for `kind: pointer` (the detector prints `skip`). For P2, name the sections to cut. For P1, also state the line count. Above 200 lines the file is P0: a global file this long is loaded into every session.
 
 ### Duplication and contradiction
 
@@ -140,7 +128,7 @@ A reference is stale only when you can show it. If the file names a binary or a 
 
 ### Secrets and machine-specific paths
 
-`secret_lines` are candidates. Read those lines. If the value is a live credential, a private key, a connection string, or a token prefix (`sk-`, `AKIA`, `ghp_`, `xox`), it is P0: report "line N matches a secret pattern" and do not quote the value. If the line is an instruction whose value is not a credential (`password: required`), drop it or record it as a false positive under Passed.
+`secret_pattern` rows are candidates: each names the line and the matched pattern. Read those lines. A live credential, private key, connection string, or token value is P0: report "line N matches a secret pattern" and do not quote the value. An instruction whose value is not a credential (`password: required`) is a false positive: drop it or record it under Passed.
 
 `machine_path_lines` are candidates. Quote the path. P1 when the instruction sends the agent to a user home such as `/Users/<name>` or `/home/<name>`, or to a drive path such as `C:\Users\<name>`. P2 when it is only an example. Suggest `~` or deletion. An IP literal that names one machine is P1; mention it only when you see one.
 

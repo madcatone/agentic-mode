@@ -50,56 +50,21 @@ Each plugin is independent and optional — install only what your team wants.
 `fable5`, `commander`, `idea-to-spec`, `pstack`, `team-kit`, and `global-claude` are deliberately
 different from the other six: none of these six has a **harness-neutral playbook counterpart** in
 `playbooks/` — unlike the doc-contract core, there is no neutral source they
-could be lifted from. `fable5` and `commander` are harness-specific (they name
-model tiers, dispatch through a subagent tool or CLI, and write output into a
-per-user config home or a per-repo ledger); `fable5` is the machine-wide doctrine
-and founding prompt, and `commander` is the runnable per-repo instance of it.
-`idea-to-spec` is an interactive authoring workflow whose product is one
-project's SPEC, so its canon is the procedure itself rather than a rules document
-a reader could apply by hand. `pstack` is a third-party skill pack — 45 skills
-ported under MIT from an external collection (see its `THIRD-PARTY-NOTICE.md`) —
-so its canon is the imported collection itself, which this repo does not author.
-`team-kit` is a four-role worker kit (dispatcher plus gated workers) whose canon
-is the kit itself — rules, skills, state contract, and hook scripts live together
-in its plugin directory.
-`global-claude` checks the user-global Claude Code instruction file
-(`~/.claude/CLAUDE.md`, or `$CLAUDE_CONFIG_DIR/CLAUDE.md` when set) and, when
-that file is missing, offers a short global-scope starter or a one-line pointer
-at `~/.agents/AGENTS.md` or `~/.codex/AGENTS.md`. It writes only after an
-explicit yes.
-Consequently each **plugin directory is its own
-canon**: nothing is vendored into them, and they are **not part of the
-`sync_plugins.py` MANIFEST** (there is no upstream canon that could drift from
-them).
+could be lifted from. `fable5` is the machine-wide doctrine and founding
+prompt, and `commander` is its runnable per-repo instance; `pstack` is a
+third-party skill pack ported under MIT (see its `THIRD-PARTY-NOTICE.md`);
+`global-claude` writes only after an explicit yes. Consequently each **plugin
+directory is its own canon**: nothing is vendored into them, and they are **not
+part of the `sync_plugins.py` MANIFEST** (there is no upstream canon that could
+drift from them).
 
-## Vendoring and the sync relationship
+## Vendoring
 
-A Claude Code skill can only read files **under its own directory** — it cannot
-reach back into the repo with `../`. So every synced plugin carries a **vendored
-copy** of whatever canonical file it needs (`fable5`, `commander`, `idea-to-spec`,
-`pstack`, `team-kit`, and `global-claude` are self-canonical and are excluded from this sync):
-
-- The five playbook plugins keep their own `SKILL.md` frontmatter (the `name` +
-  `description` that drive skill triggering) and take their **body verbatim**
-  from the matching `playbooks/*.md` canon file.
-- `agentic-bootstrap` vendors the RUNBOOK, the doctrine (`reference/BOOTSTRAP-CORE.md`),
-  the checker, the templates, and the render check (`scripts/check_template_renders.py`)
-  so the skill is self-contained.
-
-That duplication is a drift risk, so the sync is **owned by one script** and
-gated in CI:
-
-```bash
-python3 scripts/sync_plugins.py          # write canon -> plugin
-python3 scripts/sync_plugins.py --check   # verify only; exit 1 on any drift
-```
-
-The canon is authoritative in **one direction**: edit the `playbooks/*.md` (or
-the root `RUNBOOK.md` / `doctrine/` / `templates/` / `checker/`, or
-`tests/check_template_renders.py`), then re-run `sync_plugins.py`. Never
-hand-edit a vendored copy — the `--check` gate in
-[`.github/workflows/agentic-docs.yml`](../../.github/workflows/agentic-docs.yml)
-will fail the build if a vendored file drifts from its source.
+What is vendored, the one-direction edit rule, and the self-canonical exceptions
+are stated once in the adapter contract: [`AGENTS.md`](AGENTS.md), "Vendoring".
+The sync itself is owned by [`scripts/sync_plugins.py`](../../scripts/sync_plugins.py);
+its `--check` gate runs in CI
+([`.github/workflows/agentic-docs.yml`](../../.github/workflows/agentic-docs.yml)).
 
 ## Adding a new plugin
 

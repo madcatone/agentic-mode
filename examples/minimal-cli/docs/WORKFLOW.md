@@ -47,7 +47,6 @@ EOF
 
 **Style:**
 - Match the issue author's language in the reply.
-- Each comment is self-contained; do not assume the reader saw the previous one.
 - Cite code as `path/to/file:LINE` so the reviewer can click through.
 - Give concrete evidence — commit SHA, fingerprint, measured numbers — not "much faster" / "looks fine."
 - Do not reference "the plan" — the user cannot see plan-mode content.

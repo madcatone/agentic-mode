@@ -11,7 +11,7 @@ DO NOT put here: platform-CLI rules or comment styles — those belong in the WO
 
 HARD LIMIT: the generated file MUST stay <= checks.line_limits.agents (set the limit explicitly
 in agentic-mode/config.json — an absent key means the checker enforces no line limit).
-The checker enforces this mechanically. Keep it terse; push depth to REQUIREMENTS and to the
+Keep it terse; push depth to REQUIREMENTS and to the
 WORKFLOW doc when one is seeded.
 `{{LIGHT_PROFILE_NOTE_OR_DELETE}}`: under the `light` co-op profile write
 ``*(Under the `light` co-op profile this entry and the VALIDATION block in item 5 of this list are encouraged, not required.)*``.
@@ -41,13 +41,7 @@ Its Stop-and-Ask list reads `Changing a **commitment a page makes** or the confi
 place of `Changing a **public API surface** or a serialized **schema**`.
 Harness-neutral: never name a specific agent product, model, or proprietary tool.
 Resolve `{{IF ...}}` regions per BOOTSTRAP-CORE, "Conditional Text in Templates".
-Template-Source: agentic-bootstrap/AGENTS@v3  (@v2: Git Hygiene allows deleting a merged local
-branch, as the WORKFLOW doc does; the header states the light-profile note and the no-value rule
-for this template's optional slots; the Change-Flow Boundary heading drops its parenthetical;
-Change Flow step 6 exempts a command that failed before the change; commands run `python3`.
-@v3: the two no-surface stand-ins also allow a page in place of a command, and the header states
-the substitutions a target with no entry point makes; the IF branches are unchanged, so a copy
-rendered with a surface doc needs no port)
+Template-Source: agentic-bootstrap/AGENTS@v3
 Rendered copies keep the Template-Source lines in a comment at the top of the file; the rest of this header is not rendered.
 -->
 
@@ -81,7 +75,7 @@ Repo facts and the human/agent co-operation contract for this repository. It sta
 - Smoke / run: `{{SMOKE_CMD}}`
 - Docs coherence gate: `python3 scripts/check_agentic_docs.py --config agentic-mode/config.json`
 
-Every command in `checks.commands` (config.json) that lists `"agents"` in `must_appear_in` MUST appear verbatim in this section — the checker verifies it.
+Every command in `checks.commands` (config.json) that lists `"agents"` in `must_appear_in` MUST appear verbatim in this section — checker-enforced.
 
 ## Change Flow (What "Done" Requires)
 

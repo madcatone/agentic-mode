@@ -221,7 +221,7 @@ npx skills add madcatone/agentic-mode --all           # 全部 skill、全部 ag
 
 | 路徑 | 是什麼 |
 | --- | --- |
-| [`RUNBOOK.md`](RUNBOOK.md) | 唯一可執行協定——bootstrap/adopt、Phase A–D、config schema、硬規則。從這裡開始。 |
+| [`RUNBOOK.md`](RUNBOOK.md) | 唯一可執行協定——bootstrap/adopt、Phase A–D、硬規則。從這裡開始。 |
 | [`doctrine/BOOTSTRAP-CORE.md`](doctrine/BOOTSTRAP-CORE.md) | 教義：為何分層、ID 紀律、append-only 規則、優先序、adoption profiles。 |
 | [`doctrine/FIELD-NOTES.md`](doctrine/FIELD-NOTES.md) | 來自原始專案、形塑了教義的實戰教訓。 |
 | [`checker/`](checker/) | config 驅動的檢查器與一份註解過的範例 config。 |
