@@ -32,9 +32,8 @@ tags: [commander, dispatch, verification, ledger, self-improvement]
 ## 2. 評分（三層金字塔，永遠由下往上）
 
 - **L1 機械**：跑評分腳本——kill 標記、gate 前後差分、範圍合規、零 commit、回報結構。
-  L1 不過，直接 REJECT，不進下一層。其中 **gate／範圍／零 commit 三項是必驗項**：證據缺席
-  （gate 沒跑、任務書沒有機器可讀的範圍宣告、快照缺檔）時判 `INCONCLUSIVE`，
-  **不是 PASS**——沒驗過的檢查不等於綠燈，台帳不得記 ACCEPT。
+  L1 不過，直接 REJECT，不進下一層。gate／範圍／零 commit 三項必驗；證據缺席一律判
+  `INCONCLUSIVE` 而非 PASS，台帳不得記 ACCEPT——逐項缺漏與修法以 score 腳本的輸出訊息為準。
 - **L2 契約**：驗收條件逐條核對（可 grep 的自動核，其餘升 L3）。
 - **L3 裁判**：派一個 **fresh-context** 驗收者（新對話、只給任務書＋產出，不給工作過程），
   逐條回報過/不過＋證據。**作者永不簽收自己的產出——你也一樣**：你寫的東西由別人驗。

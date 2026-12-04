@@ -915,8 +915,8 @@ def state_from_config(config: dict) -> State:
 
 
 def discover_docs(root: str) -> List[Doc]:
-    """Every doc rendered from a template carries its Template-Source marker (RUNBOOK :413),
-    and so does a doc that gained the template's pieces (RUNBOOK :378)."""
+    """Every doc rendered from a template carries its Template-Source marker (RUNBOOK :300),
+    and so does a doc that gained the template's pieces (RUNBOOK :448)."""
     docs: List[Doc] = []
 
     def unreadable(exc: OSError) -> None:       # a directory that cannot be listed is not a clean target
@@ -935,7 +935,7 @@ def discover_docs(root: str) -> List[Doc]:
             if note is None:
                 continue                  # a hand-written doc carries no marker: nothing to prove
             src = SOURCE_RE.search(note.group(1))
-            # RUNBOOK :403: the Template-Source note is not searched: it quotes a stand-in
+            # RUNBOOK :290: the Template-Source note is not searched: it quotes a stand-in
             docs.append(Doc(os.path.relpath(os.path.join(dirpath, fn), root), src.group(1) if src else "",
                             int(src.group(2)) if src else None,
                             text.count("\n", 0, note.start(1) + src.start()) + 1 if src else 1,
@@ -1043,7 +1043,7 @@ def prove_region(tmpl: Parsed, doc: Doc, region: Region, st: State, rel: str) ->
     notice: Optional[Finding] = None
     ran = False
     if st.value(region.placeholder) is not None:
-        if first is not None and not carries(doc.norm.text, first):    # RUNBOOK :403: must be in the doc
+        if first is not None and not carries(doc.norm.text, first):    # RUNBOOK :290: must be in the doc
             if first.weight < MIN_WEIGHT:
                 notice = unproven("the first branch of the %s is too short to search for"
                                   % _where(tmpl, region))
@@ -1057,7 +1057,7 @@ def prove_region(tmpl: Parsed, doc: Doc, region: Region, st: State, rel: str) ->
                     notice = unproven("the first branch of the %s is not in this doc, and the doc "
                                       "does not carry the template's text around that place: check it "
                                       "by hand" % _where(tmpl, region), _excerpt(first)[1:-1])
-        # RUNBOOK :403: the stand-in must be gone
+        # RUNBOOK :290: the stand-in must be gone
         patterns = [stand]
         if stand is not None:
             patterns += stand_in_pieces(region.first, region.stand, bind)
@@ -1126,7 +1126,7 @@ def check_target(root: str, canon: Dict[str, Template]) -> Report:
         stats["docs"] += 1
         tmpl = canon.get(doc.name)
         if tmpl is None or tmpl.version != doc.version:
-            # RUNBOOK :393: the docs must first be at the toolkit's current template versions
+            # RUNBOOK :468: the docs must first be at the toolkit's current template versions
             findings.append(Finding(doc.display, doc.marker, "target-template-version" if tmpl else
                                     "target-unknown-template", "rendered from %s@v%s; this toolkit "
                                     "carries %s" % (doc.name, doc.version, "%s@v%s" % (doc.name, tmpl.version)

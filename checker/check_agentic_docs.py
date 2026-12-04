@@ -65,11 +65,15 @@ Check categories
    (default loopback / any-address), and ``checks.forbid_local_paths`` flags
    single-machine absolute paths (``~/.`` , ``/Users/`` , ``/home/``).
 4. ``line-limit`` -- per-file maximum line counts from ``checks.line_limits``.
+   A limit whose key resolves to no file -- ``agents`` left ``null`` while
+   ``line_limits.agents`` is set -- is itself a ``line-limit`` finding.
 5. ``entrypoint`` -- each path in ``checks.entrypoints`` must exist; ``.py``
    files are additionally byte-compiled with ``py_compile``.
 6. ``doc-presence`` -- every path declared under ``docs`` must exist (a value
-   of ``null`` means "not used by this project" and is skipped). When
-   ``checks.require_resident_docs`` is on, a ``SELF-TEST.md`` must also exist
+   of ``null`` means "not used by this project" and is skipped). A key absent
+   from ``docs`` entirely is not scanned by any check -- a ``must_appear_in``
+   rule naming such a key raises a ``command-consistency`` finding instead.
+   When ``checks.require_resident_docs`` is on, a ``SELF-TEST.md`` must also exist
    in the directory holding the config file.
 7. ``iteration-continuity`` -- opt-in via ``checks.iteration_history.enabled``.
    Inside the requirements doc's Iteration History section (heading configurable

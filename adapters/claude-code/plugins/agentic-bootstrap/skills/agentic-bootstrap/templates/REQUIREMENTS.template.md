@@ -20,13 +20,7 @@ BILINGUAL: keep the second-language track ONLY IF config bilingual.enabled == tr
 both tracks share identical ID set / count / order. If disabled, DELETE the second track entirely.
 Harness-neutral: never name a specific agent product, model, or proprietary tool.
 Resolve `{{IF ...}}` regions per BOOTSTRAP-CORE, "Conditional Text in Templates".
-Template-Source: agentic-bootstrap/REQUIREMENTS@v3  (@v2: the Event Model heading is one
-descriptive slot; the two Iteration History entries are samples and the history starts empty;
-the superseded-row note shows a three-digit ID; the rule that superseded rows stay is a
-rendered sentence.
-@v3: the no-surface stand-in also allows a page in place of a command, and the header states
-what a target with no entry point does; the IF branches are unchanged, so a copy rendered
-with a surface doc needs no port)
+Template-Source: agentic-bootstrap/REQUIREMENTS@v3
 Rendered copies keep the Template-Source lines in a comment at the top of the file; the rest of this header is not rendered.
 -->
 

@@ -5,8 +5,7 @@ and the bilingual conditionals. The Template-Source marker lines stay as they ar
 review-loop body — the issue→branch→commit→MR→review conventions and red lines are platform constants.
 CI-RUNNERS line: resolve `{{CI_RUNNERS}}` from config `ci.runners` (comma-separated runner names,
 e.g. when pipelines run on an external runner). When config declares no `ci.runners`, DELETE two
-lines, the CI-runners line and the whole `Single source of truth` sentence under it, and leave one blank line where they stood. The doc gate
-checks the `ci-runners:` marker against config.
+lines, the CI-runners line and the whole `Single source of truth` sentence under it, and leave one blank line where they stood — gate-checked against config.
 `{{TEST_CMD}}`: a target with no tests deletes the words `; tests` together
 with the backtick-wrapped `{{TEST_CMD}}` that follows them, from the Iron Rules
 bullet that lists the commands, and keeps the rest of the bullet.
@@ -18,10 +17,7 @@ when config bilingual.enabled == true; if monolingual, replies are single-langua
 still EOF-terminated multi-line). Chat replies are never bound by the external-reply format.
 `glab` appears here because this is the GitLab platform doc — it is the ONLY doc allowed to name it.
 Harness-neutral otherwise: never name a specific agent product or model.
-Template-Source: agentic-bootstrap/WORKFLOW-gitlab@v4  (@v4: with no runners in config the sentence
-under the CI-runners line goes too; commands run `python3`; the ID example uses three digits; the
-all-green line exempts a command that failed before the change; the header states the cut for a
-target with no tests and both renderings of the bilingual conditional)
+Template-Source: agentic-bootstrap/WORKFLOW-gitlab@v4
 Rendered copies keep the Template-Source lines in a comment at the top of the file; the rest of this header is not rendered.
 -->
 

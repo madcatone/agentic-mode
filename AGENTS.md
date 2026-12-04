@@ -143,8 +143,8 @@ rc=0; grep -rn 'PLUGIN_ROOT' adapters/claude-code/plugins || rc=$?; if [ "$rc" -
 1. Code / doctrine / template edited.
 2. If the checker's behavior changed, `checker/config.example.json` and the
    checker's module docstring are updated to match.
-3. If the doc-set changed, the templates and `RUNBOOK.md`'s layout/schema stay
-   in sync (the config schema is stated in exactly one place — `RUNBOOK.md`).
+3. If the doc-set changed, the templates and `RUNBOOK.md`'s layout stay in sync
+   (the config schema lives once — `checker/config.example.json` + checker docstring).
 4. The worked example still passes the gate, and this repo's own gate
    (`agentic-mode/config.json`) exits 0 (see Development Commands).
 5. If a `playbooks/` file, `tests/check_template_renders.py`, or a vendored core

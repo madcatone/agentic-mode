@@ -12,12 +12,7 @@ stays short on purpose. A check that is review's job is named in §A and is not 
 Render body prose in the TARGET's primary language; keep the section headings in canonical English.
 Harness-neutral: never name a specific agent product, model, or proprietary tool.
 Resolve `{{IF ...}}` regions per BOOTSTRAP-CORE, "Conditional Text in Templates".
-Template-Source: agentic-bootstrap/SELF-TEST@v4  (@v4: §A names where each check that is not
-machine-checked lives and no longer cites a toolkit doc; §D carries no question count and no
-seeding instruction; a read-back record follows the VALIDATION record template, and a probe that
-could not run is recorded as not run; the §B read-back row accepts that record; the §B
-dev-command row names every listed command and exempts one that failed before the change under
-test; commands run `python3`)
+Template-Source: agentic-bootstrap/SELF-TEST@v4
 Rendered copies keep the Template-Source lines in a comment at the top of the file; the rest of this header is not rendered.
 -->
 
@@ -38,10 +33,10 @@ python3 scripts/check_agentic_docs.py --config agentic-mode/config.json
 It enforces, from `agentic-mode/config.json`:
 
 - **ID continuity** — every `{{PREFIX}}-NNN` cited in another governed prose doc resolves to a row in `{{REQUIREMENTS_PATH}}` (rows are duplicate-free and gap-free; bilingual regions carry identical ID sets). Not machine-checked: references in commit/MR/PR messages (a review discipline — the checker reads docs, not git history), the uniform format `^[A-Z]{2,6}-[0-9]{3,}$` itself, and "every observable behavior maps to ≥1 ID" (a gate the bootstrap runs).
-- **Command-surface consistency** — every `checks.commands` entry appears in the files its `must_appear_in` lists. README quick-start ↔ surface parity beyond the configured commands is a review matter. A leftover placeholder, in any generated file, is swept by hand whenever these docs are generated or upgraded.
+- **Command-surface consistency** — every `checks.commands` entry appears in the files its `must_appear_in` lists.
 - **Line limit** — the generated `{{AGENTS_PATH}}` stays within `checks.line_limits`.
 - **Neutrality / harness-neutrality** — the configurable forbidden-token sweep (`checks.deny_words`, `checks.harness_neutrality`) over docs/examples, honoring `agentic-gate: allow` markers.
-- **Layer presence** — every doc path declared under `docs` in the config exists. (That README cross-links the layers is not machine-checked.)
+- **Layer presence** — every doc path declared under `docs` in the config exists.
 
 Run it until it exits clean before touching the manual rows. **CI:** platform is `{{CI_PLATFORM}}`; when not `none`, this command runs on every change.
 

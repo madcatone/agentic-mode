@@ -1,6 +1,6 @@
 # BOOTSTRAP-CORE.md — Doctrine for the Agentic Doc System
 
-> Load this when standing up the doc system in a new repo, or when you need the doctrine behind the resident `AGENTIC-MODE.md`. It carries the core doctrine (why the layers exist), the ID discipline, the append-only rules, the anti-patterns, the controlled-duplication and precedence policies, the two-layer division of labor, and the adoption profiles. The step-by-step bootstrap procedure and the ten interview questions live in `RUNBOOK.md`; the fill-in skeletons live in `templates/`; the cross-layer coherence check ships as `templates/SELF-TEST.template.md`.
+> Load this when standing up the doc system in a new repo, or when you need the doctrine behind the resident `AGENTIC-MODE.md`. It carries the core doctrine (why the layers exist), the ID discipline, the append-only rules, the controlled-duplication and precedence policies, the two-layer division of labor, and the adoption profiles. The step-by-step bootstrap procedure and the ten interview questions live in `RUNBOOK.md`; the fill-in skeletons live in `templates/`; the cross-layer coherence check ships as `templates/SELF-TEST.template.md`.
 
 This document is **harness-neutral**. It never names a specific agent product, model, or tool. It is written to the weakest common primitive shared by every collaborator — human or agent: *read a file, run a command, open a merge/pull request.* Wherever it says "any agent or human collaborator," it means exactly that.
 
@@ -157,7 +157,7 @@ Because the platform WORKFLOW doc is ported as-is, every imported copy must reco
 
 This preserves the "ported as-is" rule while still making long-term template drift visible.
 
-Every Markdown template carries the same marker, not only the WORKFLOW one, and a rendered copy keeps it. **Bump the version whenever a change alters what a rendered copy contains** — a new or removed sentence, row, section, or region — and list what moved in the marker itself. A change confined to template instructions that never reach a rendered copy needs no bump.
+Every Markdown template carries the same marker, not only the WORKFLOW one, and a rendered copy keeps it. **Bump the version whenever a change alters what a rendered copy contains** — a new or removed sentence, row, section, or region. The marker records the version; the toolkit's history of the template lists what each version moved. A change confined to template instructions that never reach a rendered copy needs no bump.
 
 ---
 
@@ -243,39 +243,7 @@ If a mirror disagrees with its canonical owner, update the mirror unless the can
 
 ## Source-of-Truth Precedence When Docs Conflict
 
-When two layers disagree, resolve by responsibility, not by recency:
-
-| Question | Winning layer |
-|---|---|
-| What is allowed during git / issue / MR operation? | `docs/WORKFLOW.md` |
-| What safety and repo-scope rules bind collaborators? | `AGENTS.md` |
-| What is the required behavior? | `docs/REQUIREMENTS.md` |
-| What should users type, press, see, or call? | `docs/USER_GUIDE.md` or `docs/API_REFERENCE.md` |
-| What proved a feature was completed? | `docs/VALIDATION.md` |
-| What components exist and how do they connect? | `docs/architecture.json` |
-| What should a newcomer read first? | `README.md` |
-
-README is the onboarding map, not the final authority for behavior or workflow. VALIDATION records done evidence, not new requirements. Iteration history explains why a decision changed, but the current functional requirement table states the live contract. When the winning layer is not seeded, the question goes to the stand-in that the Controlled-Duplication table names for that fact.
-
----
-
-## Anti-Patterns to Reject
-
-| Anti-pattern | Cost | Do instead |
-|---|---|---|
-| One giant `NOTES.md` mixing contract + guide + status + process | Rots; no canonical home | Split by layer (see Doc Inventory in resident AGENTIC-MODE.md). |
-| Requirements without stable IDs | Cannot cross-link; drift | `{{PREFIX}}-XXX` enumeration (The ID Discipline). |
-| Renumbering or rewriting iteration history | Lost provenance | Append-only (Iteration History). |
-| "Improved performance" without measurement | Unverifiable claim | Lead with numbers, fingerprints, repro cases (Iteration History, Per-Feature Validation). |
-| Committed image diagram with no source | Diagram rots | JSON source of truth + rendered output (Architecture-as-Code). |
-| Half-translated docs | Worse than monolingual | Either two full tracks or one clean language (Bilingual Discipline). |
-| Behavior change landed without docs sync | Hidden context; future reader re-derives | Update contract + guide + validation in the same change (Per-Feature Validation). |
-| Hardcoded package/serial/host in code or docs | Locks repo to one env; leak risk | Runtime placeholders (Project-Neutrality Contract). |
-| Chat-context references in commit messages or MR descriptions | Unreadable to anyone cold | Self-contained prose; cite IDs and SHA, not conversation. |
-| Encoding *How/Who* (tool choice, dispatch, model) into these docs | Binds repo to one harness; rots | Keep it in the executor's environment (Two-Layer Division of Labor). |
-| Prose restating a verification procedure (wait/verify steps in docs) | Drifts as platforms change; re-derived every time | Encode as an in-repo script; the doc points at it. |
-| Docs asserting status names ("green," "deployed") instead of verification actions | Platforms silently redefine statuses (skip-but-green) | Write the re-executable action (timestamp check, live smoke test). |
-<!-- agentic-gate: allow -->
+When two layers disagree, resolve by responsibility, not by recency. The per-question winning-layer table lives once, in the resident index template (`templates/AGENTIC-MODE.template.md`, "Source-of-Truth Precedence When Docs Conflict"); every rendered index carries it. When the winning layer is not seeded, the question goes to the stand-in that the Controlled-Duplication table above names for that fact.
 
 ---
 

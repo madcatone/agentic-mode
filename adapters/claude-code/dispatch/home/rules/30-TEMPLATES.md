@@ -4,11 +4,11 @@
 
 通則：
 - **`subagent_type` 優先用 `~/.claude/agents/` 具名定義檔**（實作／重構→`implementer`、研究→`researcher`、審查→`reviewer`、read-back 驗收→`verifier`、機械批次套用→`bulk-editor`、大檔/log 抽取→`log-digger`、搜尋→`Explore`）；模板內標的 `general-purpose` 是**該 session 無對應定義檔時的 fallback**（報 `Agent type not found` 即退回，見 10-DISPATCH 第 0 節）。具名 agent 自帶額外紀律（implementer 強制實跑 build 貼輸出、verifier 唯讀 fresh-context），模板其餘欄位（動機／驗收條件／回報格式）照填不變。(verified 2026-07-18)
-- 互相獨立的派工在同一則訊息一次派出（並行）。
+- 互相獨立的派工同一則訊息一次並行派出（規則見 [10-DISPATCH.md](10-DISPATCH.md) 第 1 節）。
 - `<動機>` 一定要填——agent 靠它在邊界情況自行取捨，不填就會回來問或亂猜。
 - 模板結尾那句「你的最終訊息就是全部回報」不可刪，刪了 agent 會以為有人能追問。
-- 實作／重構模板裡作者跑 build 屬**自查**；主對話收到回報後複跑同一指令即完成驗收，
-  不必另派 agent（依據：10-DISPATCH 第 5 節）。
+- 實作／重構模板裡作者跑 build 屬**自查**；驗收收尾照 [10-DISPATCH.md](10-DISPATCH.md) 第 5 節
+  （主對話複跑同一指令即完成驗收，不必另派 agent）。
 
 ---
 

@@ -32,7 +32,7 @@ its own name before the commands are recorded in `checks.commands`.
 ```
 AGENTIC-MODE.md              # resident root index + precedence + enforcement pointer
 AGENTS.md                    # repo facts + co-op contract (lean; machine-enforced line limit)
-agentic-mode/config.json     # the single machine-readable config (schema below)
+agentic-mode/config.json     # the single machine-readable config
 agentic-mode/SELF-TEST.md    # coherence gate + four guardrails + read-back probe
 docs/REQUIREMENTS.md         # behavior contract, stable IDs, append-only iteration history
 docs/USER_GUIDE.md | docs/API_REFERENCE.md   # observable surface (by project.type)
@@ -49,124 +49,15 @@ only a Full target has `docs/architecture.json` (Phase B). Where a template
 sentence depends on one of those three docs, it sits inside a `{{IF ...}}`
 region (BOOTSTRAP-CORE, "Conditional Text in Templates").
 
-## config.json — schema v1 (the single source of machine truth)
+## config.json — schema truth (one home: the checker)
 
-```json
-{
-  "schema_version": 1,
-  "project": {"name": "str", "type": "cli|library|web-service|docs-only", "description": "str"},
-  "id": {"prefix": "[A-Z]{2,6}"},
-  "docs": {"index": "AGENTIC-MODE.md or null", "readme": "README.md or null",
-           "agents": "AGENTS.md or null",
-           "requirements": "docs/REQUIREMENTS.md — required; never null",
-           "user_guide": "docs/USER_GUIDE.md or null (surface rule below)",
-           "api_reference": "docs/API_REFERENCE.md or null (surface rule below)",
-           "validation": "docs/VALIDATION.md — required; never null",
-           "workflow": "docs/WORKFLOW.md or null",
-           "architecture": "docs/architecture.json or null"},
-  "bilingual": {"enabled": false,
-                "primary_heading": "## English", "secondary_heading": "## 繁體中文"},
-  "checks": {
-    "line_limits": {"agents": 200},
-    "deny_words": [],
-    "harness_neutrality": {"enabled": true, "extra_deny": []},
-    "url_allowlist": [],
-    "forbid_ipv4": false,
-    "ipv4_allowlist": ["127.0.0.1", "0.0.0.0"],
-    "forbid_local_paths": false,
-    "require_resident_docs": false,
-    "iteration_history": {"enabled": false, "heading": "Iteration History"},
-    "commands": [{"run": "str", "must_appear_in": ["agents", "readme"]}],
-    "entrypoints": []
-  },
-  "ci": {"platform": "gitlab|github|none", "runners": []}
-}
-```
-
-Under `docs`, a value is a path or `null`. `requirements` and `validation` must
-be declared as non-empty paths — `null` or a missing key is a config error. The
-surface doc selected by `project.type` must be a non-empty path or an explicit
-`null` — the Lite opt-out, spelled out under **Undeclared dependencies** below —
-and the other surface key is never required. Every other key (`index`, `readme`,
-`agents`, `workflow`, `architecture`) takes a path, `null`, or no key at all,
-and an undeclared doc gets no scans. Two edges are not config errors. A doc
-that a rule under `checks.commands` names in `must_appear_in` is skipped there
-only when it is declared `null`. Left out of `docs` entirely, it raises a
-`command-consistency` finding. `agents` left `null` while
-`checks.line_limits.agents` is set is a `line-limit` finding.
-`checks.require_resident_docs` guards the files every doc-set profile needs.
-When it is `true`, `index`, `readme`, and `agents` must be declared as
-non-empty paths, like `requirements` and `validation`, and a `SELF-TEST.md`
-must sit next to the config file. Phase A and Adopt write `true`. The default
-stays `false`, so a config written before the switch existed still passes.
-
-The checker is invoked exactly one way:
-`python3 scripts/check_agentic_docs.py --config agentic-mode/config.json`, with
-`python` or another interpreter name where the target's hosts name Python 3
-that way.
-(`forbid_ipv4`, `forbid_local_paths`, and `iteration_history` are opt-in leak /
-continuity sweeps; `ci.runners` is the opt-in runner-declaration sweep — when
-non-empty, a governed doc must carry a matching `<!-- ci-runners: ... -->`
-marker. The workflow doc carries it by convention; the checker reads it in any
-governed doc. See [`checker/config.example.json`](checker/config.example.json)
-and the checker's module docstring.)
-
-The config is validated before any check runs; a violation exits `2` naming the
-offending key and a remedy. Two families are rejected:
-
-- **Wrong types.** Every field the checker reads must carry the right type:
-  `docs.*` is a string or `null`, `checks.line_limits.*` an integer, list
-  fields lists of strings, every `enabled`, `forbid_*`, or
-  `require_resident_docs` switch an actual
-  boolean — a truthy `"false"` string cannot flip an opt-in check on, and a
-  falsy `false` cannot silently stand in for an empty list — and
-  `project.type` one of `cli` / `library` / `web-service` / `docs-only`.
-  A wrong type is
-  an error — never a silent coercion and never a traceback. A `null` on an
-  optional field means "not provided": the optional list fields and the
-  `harness_neutrality` / `iteration_history` objects fall back to their
-  built-in default (empty lists and disabled objects — except
-  `checks.ipv4_allowlist`, whose default is the built-in loopback /
-  any-address allowlist), and the string fields with a built-in default
-  (`iteration_history.heading`, `bilingual.primary_heading` /
-  `secondary_heading`) take that default. A `null` on a structural section
-  (`docs`, `id`, `bilingual`, `checks`, `project`, `line_limits`, `commands`)
-  is itself a type error.
-- **Undeclared dependencies.** An active check's dependent docs must be
-  declared under `docs` — a missing key or `null` silently disabling a check
-  is how a gate degrades to nothing. `id-continuity` requires
-  `docs.requirements`, `docs.validation`, and the observable-surface doc
-  selected by `project.type`: `cli` / `web-service` require
-  `docs.user_guide`, `library` requires `docs.api_reference`, and
-  `docs-only` requires neither (no surface doc — REQUIREMENTS carries the
-  surface). The type-selected surface doc admits exactly one explicit
-  exemption: declaring it as `null` (the key present, value `null`) is the
-  **Lite-profile opt-out** — the doc is deliberately absent, so
-  `doc-presence` skips it, cross-doc references do not scan it, and a
-  `command-consistency` rule's `must_appear_in` target naming it withdraws.
-  A merely *missing* surface key — and a `null` on any other dependency
-  (`docs.requirements`, `docs.validation`) — is still an error.
-  `iteration_history` (when enabled) requires `docs.requirements`.
-  When `project.type` is absent the checker takes the strict reading (a
-  surface project, so `docs.user_guide`) and the dependency stays. Checks
-  without a disable switch tell you to declare the path; `iteration_history`
-  offers its `enabled: false` switch instead. `require_resident_docs` (when
-  enabled) requires `docs.index`, `docs.readme`, and `docs.agents`, and offers
-  `checks.require_resident_docs: false` instead.
-
-On the doc side, a governed prose doc whose fence scan ends inside a block is
-itself a `neutrality` finding at the opening fence line — an unclosed fence
-would make the deny-word scan of the remainder unreliable, so it is never
-skipped silently. Both backtick and tilde fences are recognized as code
-blocks, at any indentation (deliberately wider than CommonMark's three-space
-indent cap, so code samples nested in lists keep their exemption); a closing
-fence repeats the opening fence's character and may trail only spaces and
-tabs — for the deny-word exemption and this finding alike. The widening
-cuts both ways: prose between a stray deeply indented, balanced fence pair
-is silently exempt from the scan — balanced fences raise no finding. Treat
-an unexpected exemption as a cue to look for stray indented fences. The
-`agentic-gate: allow` marker exempts only a line's content: a fence line
-carrying it still opens or closes its block for every check.
+The schema's single home is the checker that enforces it. Every key, type,
+default, dependency rule, and the fence-scan semantics that guard the deny-word
+scan are documented in the checker's module docstring
+(`checker/check_agentic_docs.py`, "Config validation" and check categories 2-3),
+and [`checker/config.example.json`](checker/config.example.json) is the working
+skeleton — every key at a real value, `null` marking a doc the project does not
+use. A violation exits `2` naming the offending key and a remedy.
 
 ## Tooling preference for file inspection
 
@@ -219,10 +110,7 @@ Scan TARGET first; only ask what the scan cannot derive. The scan is
 Then ask the user these 10 questions. Ask more only where a later step says to. **Question 1 is always first** —
 it sets the rigor for everything after:
 
-1. **Co-op profile** — `full` / `docs-only` / `light`? Sets how strictly the **append-only ritual** binds; it does **not** decide the CI gate — gate placement follows `ci.platform` (Q3), for every profile.
-   - `full`: append-only provenance enforced. *(default; repo expected to outlive one feature cycle.)*
-   - `docs-only`: append-only provenance enforced. *(docs/knowledge repos.)*
-   - `light`: **no append-only ritual** — iteration history + per-feature VALIDATION encouraged, not required.
+1. **Co-op profile** — `full` / `docs-only` / `light`? Sets how strictly the **append-only ritual** binds; it does **not** decide the CI gate — gate placement follows `ci.platform` (Q3), for every profile. The per-profile effects and use-when cases: the co-op-profile table in BOOTSTRAP-CORE, "Adoption Profiles".
 2. **Project type + doc-set profile** — `cli` / `library` / `web-service` / `docs-only`, and `Lite` / `Standard` / `Full`? (The type selects the observable-surface doc: `cli`→USER_GUIDE-cli, `library`→API_REFERENCE, `web-service`→USER_GUIDE-web, `docs-only`→none. The doc-set profile selects how many layers Phase B seeds, per the doctrine's doc-set table — Lite, Standard, or Full — and is independent of the co-op profile in Q1. Default `Full` for a repo expected to outlive one feature cycle, as the doctrine's table says. Under `Full`, also settle the architecture doc. Write it unless TARGET has one entry point and no other component, or is `docs-only`. Ask the user in those two cases. A skip sets `docs.architecture: null` and leaves the profile at `Full`.)
 3. **CI platform** — `gitlab` / `github` / `none`? `none` governs only the CI **gate**; the WORKFLOW doc, when the doc-set profile seeds one, still follows the team's **actual review platform**.
 4. **Primary language + build, test, and smoke commands** — the one command that compiles/builds, the one that runs tests, and the one that runs the primary entry point on a fixture or an example, each verbatim from TARGET. The third is the smoke command. No build step? Agree on a cheap static sanity command (syntax check, lint, byte-compile) to fill `{{BUILD_CMD}}`. No declared test command? Compose one from the test framework the test files import, run it, and use it. No smoke command to mine? Compose the shortest one-line shell command that runs the primary entry point on its primary flow, leaves the repo as it found it, and exits 0. A file the program writes at run time is not a change. When several commands qualify, take the one that exercises the primary flow over one that only prints help or an empty list. For a service that runs until stopped, the command starts it, calls one endpoint, and stops it. It exits with the call's status, and it stops the service whether the call succeeded or failed. When no one line can do that, add one small script to TARGET and make its path the smoke command. Use only what TARGET already depends on. Run it, and use it. For a target with no entry point the smoke command is the docs gate command, and when the scan found no command of its own, the static sanity command byte-compiles the checker's own copy, `python3 -m py_compile scripts/check_agentic_docs.py`. Neither exists before Phase C, step 1 copies the checker. Run them there. TARGET has no tests? Say so in the bundle. The templates then lose their test lines (Phase B, "A placeholder with no value"). A placeholder must never survive unresolved.
@@ -244,10 +132,8 @@ templates read that block, and nothing else, to learn which layers exist
 `agentic-mode/SELF-TEST.md` belong to every profile, and this switch is what
 the checker enforces of that.
 
-The co-op profile has no key of its own either. It reaches config through
-one switch. Under `full` and `docs-only` write
-`checks.iteration_history.enabled: true`, so the checker keeps the
-iteration log gap-free. Under `light` leave it `false`.
+The co-op profile reaches config through one switch: `checks.iteration_history.enabled`
+— `true` under `full` and `docs-only`, `false` under `light`.
 
 `project.name` is Q7's component name. `project.description` is Q5's one-line
 purpose.
@@ -283,7 +169,8 @@ Fill the two lists under `checks` from the scan and the answers:
   `workflow`. A rule that names a doc declared `null` is skipped. A rule
   that names a missing key or any other word fails the gate.
 
-Every key no answer covers takes the value the schema block in this file shows.
+Every key no answer covers takes the value
+[`checker/config.example.json`](checker/config.example.json) shows.
 
 ---
 
@@ -431,9 +318,10 @@ sensitive area — for the code owner to fill in.
 1. **Copy the checker** verbatim: `TOOLKIT/checker/check_agentic_docs.py` →
    `TARGET/scripts/check_agentic_docs.py`.
 2. **Place the CI gate whenever `ci.platform` is `gitlab` or `github`** — for
-   every co-op profile and every doc-set profile, `docs-only` included; the
-   placed gate runs the checker on **all** changes (docs-only changes are not
-   exempt). The only thing that skips a CI file is `ci.platform: none`:
+   every profile, `docs-only` included, and the gate runs the checker on **all**
+   changes (the co-op-profile table in BOOTSTRAP-CORE, "Adoption Profiles",
+   records this per profile). The only thing that skips a CI file is
+   `ci.platform: none`:
    - gitlab → `templates/ci-gitlab.template.yml` → `.gitlab-ci.yml`
    - github → `templates/ci-github.template.yml` → `.github/workflows/agentic-docs.yml`
 
@@ -448,9 +336,10 @@ sensitive area — for the code owner to fill in.
    Fix the offending **doc**, not the checker, and re-run until it exits clean.
    A failed row blocks hand-off. (`checks.entrypoints` byte-compiles `.py`
    entries; non-Python entrypoints get an existence check only.) Then check by
-   hand that every path that README, AGENTS, and the index name as part of
-   TARGET exists, and that every section their pointers name exists (the index's
-   precedence table, README's cross-links); the checker checks neither. A path
+   hand what the checker's path-crossref scan cannot see: paths cited by docs
+   outside its declared resident-doc scope, and sections named in prose without
+   a `file.md#heading` citation (the index's precedence table, README's
+   cross-links). A path
    outside TARGET is not checked: the toolkit's own docs, or a file
    the program writes at run time. A name a doc cites only as an example is
    not checked either. Last, run the command clauses that waited. Each command
@@ -612,15 +501,16 @@ purpose, and record it like any change.
    written before `checks.require_resident_docs` existed lacks the switch. Add
    it as `true` once the resident index and `agentic-mode/SELF-TEST.md` exist.
 3. **Re-port each marked doc only at its declared substitution points** when
-   its `Template-Source` bumps (@v1 → @v2): the marker lists what moved
-   (new lines, new sections). When a copy's marker is more than one
-   version behind, the notes of every version in between apply. The toolkit's
-   history of the template holds them. Check every doc that carries a marker,
+   its `Template-Source` bumps (@v1 → @v2): the marker records the base
+   version; the toolkit's history of the template lists what each version
+   moved. When a copy's marker is more than one
+   version behind, the notes of every version in between apply. Check every doc
+   that carries a marker,
    not only WORKFLOW, because a release can move the index or SELF-TEST
    template too. A
    doc rendered from a template that gained its marker in a later release
-   carries none yet: port what that first marked version's note lists, then add
-   the marker. Port the changes into your copy; local sections you authored
+   carries none yet: port what the toolkit's history lists for that first
+   marked version, then add the marker. Port the changes into your copy; local sections you authored
    yourself (recipes, checklists) are yours to keep — `Template-Source` records
    the base you ported from, not a lockstep contract. Then re-port the CI gate
    file: diff it against `templates/ci-github.template.yml` or

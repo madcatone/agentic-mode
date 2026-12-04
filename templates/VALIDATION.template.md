@@ -22,13 +22,7 @@ tests, both lines under `Testing` give way to one line, `The target has no tests
 after the commands. In the seed the lookup is a comment line inside the fence,
 `# One lookup per cited row: a grep for the row's heading in its page, or for the title line of a page a row names whole.`
 Harness-neutral: never name a specific agent product, model, or proprietary tool.
-Template-Source: agentic-bootstrap/VALIDATION@v3  (@v2: the block template's slots are plain words,
-so a rendered seed passes the Phase-C placeholder sweep; a read-back record template sits beside
-the block template, and the opening paragraph gains a sentence about the record; no angle-bracket
-token remains in the file; the ID example uses three digits; the record template's instructions
-sit above its fill-in lines.
-@v3: a target with no entry point makes the substitutions the header lists in the block template;
-every other target renders no change)
+Template-Source: agentic-bootstrap/VALIDATION@v3
 Rendered copies keep the Template-Source lines in a comment at the top of the file; the rest of this header is not rendered.
 -->
 

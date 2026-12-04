@@ -27,17 +27,7 @@ A target with no entry point makes four substitutions. In the Doc Inventory, the
 Precedence table, `What should users type, press, see, or call?` reads `Which page answers a
 reader's question?`.
 Harness-neutral: never name a specific agent product, model, or proprietary tool.
-Template-Source: agentic-bootstrap/AGENTIC-MODE@v5  (@v4: the inventory lists the layers in reading
-order, architecture third, and a short paragraph under it says so; the Enforcement paragraph
-routes each non-mechanized check to where it lives instead of to SELF-TEST §B, and ends with two
-sentences on the placeholder sweep; the Canonical Questions carry no seeding instruction and no
-question count; the doctrine pointers say this repo keeps no copy and take the toolkit's
-location; the requirements row allows for no event model; the process-rules row no longer names
-the H1 as a substitution point; commands run `python3`; the header says which words a target
-without runtime placeholders drops.
-@v5: the behavior-contract stand-in also allows a page in place of a command, and the header names
-the four substitutions a target with no entry point makes; the IF branches are unchanged, so a
-copy rendered with a surface doc needs no port)
+Template-Source: agentic-bootstrap/AGENTIC-MODE@v5
 Rendered copies keep the Template-Source lines in a comment at the top of the file; the rest of this header is not rendered.
 -->
 
@@ -89,7 +79,7 @@ The mechanical parts of the self-test are executable. Run the repo-local gate:
 python3 scripts/check_agentic_docs.py --config agentic-mode/config.json
 ```
 
-It automates the mechanizable check classes — ID continuity (`{{PREFIX}}-NNN` rows are duplicate-free and gap-free; IDs cited in the other governed docs resolve), command-surface consistency (every `checks.commands` entry appears in the docs its `must_appear_in` lists), the `{{AGENTS_PATH}}` line limit, and the configurable neutrality / harness-neutrality sweep. Lines that must show a bad example are exempted with a trailing `agentic-gate: allow` marker. What it does not mechanize stays with review, and `agentic-mode/SELF-TEST.md` §A names each item: the `^[A-Z]{2,6}-[0-9]{3,}$` ID format itself, README ↔ surface parity beyond the configured commands, and commit/MR/PR reference hygiene. The placeholder sweep runs by hand whenever these docs are generated or upgraded. The checker never looks for a leftover placeholder.
+It enforces the check classes that `agentic-mode/SELF-TEST.md` §A enumerates; §A also names what stays with review. Lines that must show a bad example are exempted with a trailing `agentic-gate: allow` marker. The placeholder sweep runs by hand whenever these docs are generated or upgraded; the checker never looks for a leftover placeholder.
 
 CI platform: **{{CI_PLATFORM}}**. When not `none`, the gate above runs on every change.
 
