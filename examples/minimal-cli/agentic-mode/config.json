@@ -41,6 +41,10 @@
       "enabled": true,
       "heading": "Iteration History"
     },
+    "path_crossref": {
+      "enabled": true,
+      "allow": ["tasks.json", "config.json", "examples/minimal-cli*", "checker/check_agentic_docs.py", "doctrine/BOOTSTRAP-CORE.md"]
+    },
     "commands": [
       {
         "run": "python3 -m py_compile todo.py",

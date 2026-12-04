@@ -46,6 +46,9 @@
 #   m*  ci-runners marker consistency (opt-in via config ci.runners):
 #       marker vs config mismatch, marker without declared runners,
 #       declared runners without any marker, and the satisfied control
+#   x*  path/section cross-references (checks.path_crossref, default on): clean control,
+#       cited path missing, cited md heading missing, the docs list mistyped, and the
+#       disable switch
 #
 # Neutrality rule: deny words in these fixtures are fictional
 # (vexide/zorpal/novera/fictool) and reach the deny list only via
@@ -285,6 +288,21 @@ expect 0 m4-ci-runners-marker-clean \
     "control: marker matches config ci.runners exactly -> clean"
 expect 0 m5-quoted-marker-inline-exempt \
     "a marker quoted in an inline code span is a mention, not a declaration"
+
+# ---- path/section cross-references (checks.path_crossref, default on) -------
+expect 0 x1-path-crossref-clean \
+    "control: cited md anchor and plain-text path resolve -> clean (default on, no knob)"
+expect 1 x2-path-crossref-missing-path \
+    "a cited repo-relative path absent from the tree -> flagged" \
+    path-crossref
+expect 1 x3-path-crossref-missing-heading \
+    "a cited md anchor no heading in the cited file matches -> flagged" \
+    "path-crossref:not found in"
+expect 2 x4-path-crossref-docs-string \
+    "path_crossref.docs typed as a string -> config error" \
+    "must be a list of strings"
+expect 0 x5-path-crossref-disabled \
+    "control: the x2 fault with checks.path_crossref.enabled false -> clean"
 
 printf '\n%d cases: %d pass, %d fail\n' "$((pass + fail))" "$pass" "$fail"
 [ "$fail" -eq 0 ]
