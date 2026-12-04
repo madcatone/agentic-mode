@@ -27,7 +27,7 @@ rules take precedence over this playbook.**
 |---|---|
 | ticket／票面描述 | **視同外部回饋**——症狀常指錯層，**查證後才動** |
 | reviewer 留言 | 查證後採納，或**有據反駁** |
-| maintainer 既定架構決策 | 回饋與之衝突時，**先報告討論**——不默默照做，也不默默不做 |
+| maintainer 既定架構決策 | 回饋與之衝突時，**先報告討論**——任何處置（照做或擱置）都等使用者明示後才動 |
 
 ## 3. VERIFY 用什麼查（本地儀器）
 
@@ -86,16 +86,7 @@ $AGENT_STATE_HOME/review-response/<host>--<project-path>--mr-<iid>.jsonl
 GitHub 用 --pr-<number>。
 ```
 
-**推導指令**（照抄可跑；ssh 與 https remote 必須推出同一個檔名，冪等性靠這點，不要即興改寫）：
-
-```sh
-IID=412   # 換成本次的 MR iid；GitHub PR 填 PR number，並把下面的 mr- 改成 pr-
-SLUG=$(git remote get-url origin | sed -E 's#^[A-Za-z0-9+.-]+://##; s#^[^@/]+@##; s#^([^/:]+):#\1/#; s#\.git$##; s#/+$##; s#/#--#; s#/#-#g')
-LEDGER="${AGENT_STATE_HOME:-$HOME/.agent-state}"/review-response/"$SLUG"--mr-"$IID".jsonl
-mkdir -p "$(dirname "$LEDGER")"; touch "$LEDGER"; echo "$LEDGER"
-```
-
-七個 sed 步驟依序是：去 scheme（`https://`／`ssh://`）、去 `user@`、scp 式 `host:group/…` 的第一個 `:` 換成 `/`、去尾綴 `.git`、去尾綴 `/`、第一個 `/` 換 `--`（切開 host 與 project-path）、其餘 `/` 換 `-`。**不支援帶 port 的 remote**（`https://host:8443/…` 會把 port 併進 slug，且同一 repo 的 ssh／https port 不同時會算出兩個檔名）——遇到就手動寫死 `SLUG`。
+**推導與讀寫一律走腳本**：`playbooks/scripts/review_ledger.py`（純 stdlib，`--selftest` 內建測資）。ssh 與 https remote 必須推出同一個檔名——腳本內建這點，不要即興改寫。**不支援帶 port 的 remote**：腳本 exit 2＝要求手動給 slug，改帶 `--slug <手寫 slug>` 再走。`--state-home` 可覆寫狀態根目錄（預設 `AGENT_STATE_HOME`，再預設 `~/.agent-state`）。GitHub PR 用 `--kind pr`（預設 `mr`）。
 
 **格式**：一行一則 JSON，append-only，不改寫既有行：
 
@@ -105,10 +96,12 @@ mkdir -p "$(dirname "$LEDGER")"; touch "$LEDGER"; echo "$LEDGER"
 
 **每則回覆的三步，順序不可換**：
 
-1. **貼前查 ledger**——`mkdir -p "$(dirname "$LEDGER")"; touch "$LEDGER"; grep -Fc '"target":"<discussion_id>"' "$LEDGER" || true`（`|| true` 必須保留：grep 結果為 0 筆時印 `0` 但 exit 1，會被誤讀成指令失敗）。印出非 0 就**跳過這則**，並在收尾說明「已於 `<ts>` 貼過」。若 target 命中但 hash 不同（回覆內容後來改過）→ **停下來問使用者**；補貼與否由使用者決定，自行再貼屬於違規。
+1. **貼前查 ledger**：
+   `python3 playbooks/scripts/review_ledger.py check --tool review-response --iid "$IID" --target "<discussion_id>" --hash <hash>`
+   （hash＝回覆全文 sha256 前 12 碼）。exit 0＝沒貼過，可走第二步；exit 1＝同 target 同 hash 已貼過（印出當時 ts）→ **跳過這則**，並在收尾說明「已於 `<ts>` 貼過」；exit 3＝target 命中但 hash 不同（回覆內容後來改過）→ **停下來問使用者**；補貼與否由使用者決定，自行再貼屬於違規。
 2. **POST**（位置依 §7）。
 3. **貼完立刻 append**（同一輪就寫，不要等整批做完）：
-   `printf '%s\n' "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"target\":\"…\",\"hash\":\"…\",\"summary\":\"…\",\"note\":\"…\"}" >> "$LEDGER"`
-   hash 算法：`printf '%s' "<回覆全文>" | shasum -a 256 | cut -c1-12`（Linux 用 `sha256sum`）。
+   `python3 playbooks/scripts/review_ledger.py append --tool review-response --iid "$IID" --target "<discussion_id>" --summary "<≤60 字摘要>" --note "<API 回傳的 note id 或 url>" --text "<回覆全文>"`
+   （hash 由 `--text` 自動算出，sha256 前 12 碼；腳本只 append，不改寫既有行）。
 
 **恢復情境（重進時怎麼走）**：第一步永遠是算出上面的 ledger 路徑並讀它，第二步才是抓 thread 全集對帳。「POST 成功、ledger 記錄前」是唯一會漏記的窗口——所以這輪若是恢復（ledger 已存在、處理仍在半途），對**缺記錄**的 thread 在貼之前先 `GET .../discussions/:discussion_id`，看最後一則 note 是否為自己貼的同內容：是就補寫 ledger 並跳過。

@@ -41,6 +41,7 @@ Benchmarks/
 scripts/
   oc-dispatch.sh             # dispatch a task file to a headless subagent CLI
   oc-score.sh                # L1 mechanical scorer over a run dir
+  oc-ledger-stats.py         # ledger accept rate + circuit-breaker/graduation verdicts
 ```
 
 Paths are defaults — put `COMMANDER.md`, `Benchmarks/`, and the scripts wherever the repo's conventions prefer, then record the real locations in `COMMANDER.md` §7 and in the scripts' env.
@@ -79,7 +80,7 @@ Create the ledger, template, protocol, and two working directories:
 
 ### 4. Copy the two scripts and set env for this repo
 
-Copy `scripts/oc-dispatch.sh` and `scripts/oc-score.sh` verbatim into the target repo's `scripts/`. They are repo-agnostic; you drive them entirely with env:
+Copy `scripts/oc-dispatch.sh`, `scripts/oc-score.sh`, and `scripts/oc-ledger-stats.py` verbatim into the target repo's `scripts/`. They are repo-agnostic; you drive them entirely with env:
 
 - `OC_GATE_CMD` — the step-1 gate command. **Required on every dispatch**: unset ⇒ the gate snapshot is skipped, L1 SKIPs the gate check, and the run is scored `INCONCLUSIVE` (exit 3) — never PASS, never eligible for L3. Export it once per shell so a later dispatch cannot silently lose it.
 - `OC_BIN` — your subagent CLI (default `opencode`); `OC_MODEL` — the model id it dispatches to.
@@ -117,7 +118,7 @@ Then append the first row to `LEDGER.md` (run id, verdict, failure class if any,
 - **Dispatch**: author a task file from `TASK-TEMPLATE.md` (four parts — 目標與動機 / 驗收條件 / 範圍宣告 / 回報格式 — none omittable), run `oc-dispatch.sh`.
 - **Score**: run `oc-score.sh` (L1 mechanical). L1 clear → optionally an L2 contract check and an L3 **fresh-context** judge (a subagent given only the task file + the output, never the work history — the author never signs off its own work).
 - **Attribute**: every non-ACCEPT run gets classed `harness-fixable` / `infra-flaky` / `model-ceiling` (COMMANDER §3). Patch the offending **layer**, one theme per patch, each patch citing the run id that triggered it, then re-run the same task to verify (A/B). The re-run gets its own directory — same date and slug, next `-NN` — so run A's evidence stays put: **run A is the lower `NN`, run B the next one up** (`2026-08-01-fix-tests-01` vs `-02`). Cite both run ids in the ledger and diff their scorecards; a patch you cannot A/B against surviving evidence is not verified.
-- **Ledger**: one row per run, failures especially. Maintain a running accept rate. Circuit-breaker: accept rate <50% over 6 runs → pause and reassess with the user. Graduation: a task family with 3 consecutive ACCEPTs moves to routine execution (auto L1 + spot-check L3).
+- **Ledger**: one row per run, failures especially. Maintain a running accept rate with `python3 scripts/oc-ledger-stats.py <LEDGER.md>` (exit 0 = circuit breaker clear, graduation notices print; exit 1 = accept rate <50% over the last 6 runs → **pause and reassess with the user**; exit 2 = ledger missing/unreadable). Graduation: a task family with 3 consecutive ACCEPTs moves to routine execution (auto L1 + spot-check L3).
 - **Reflect**: every 3–5 runs, read the ledger + the `⑥ instruction-friction` field of each report; route each recurring friction down the decision ladder — scriptable → into the gate; rule-shaped → into the task template; taste → escalate to a stronger model or the user.
 
 ---

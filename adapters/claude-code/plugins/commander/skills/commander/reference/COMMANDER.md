@@ -61,6 +61,9 @@ Patch 紀律：每條 patch 引用觸發它的 run id；一次一主題；patch 
 - **熔斷線**：accept rate <50% 連續 6 run → 暫停派工，向使用者回報並重估整個做法。
 - **畢業制**：同任務族連續 3 次 ACCEPT → 移入常態執行（L1 自動＋每 3 run 抽 1 做 L3；
   任一 FAIL 即回全審制）。
+- 兩條規則的機械判定：`python3 scripts/oc-ledger-stats.py <台帳路徑>` 算出 runs／accept
+  rate，並對熔斷線與畢業制給出判定（exit 0＝熔斷線未觸發，畢業通知一併印出；
+  exit 1＝熔斷線觸發，暫停派工；exit 2＝台帳缺失或無 run 列）。`--selftest` 內建測資。
 
 ## 5. 自省節奏（把今天的教訓變成明天的制度）
 
@@ -83,7 +86,7 @@ Patch 紀律：每條 patch 引用觸發它的 run id；一次一主題；patch 
 - **機械 gate** 是本迴圈的前提——必須是一條能跑到 exit 0 的指令（build／test／lint／自訂
   checker 皆可）。若本 repo 尚無這種機械 gate，先建一個（可參考 agentic-bootstrap 的
   config-driven checker 思路），再啟用本迴圈。
-- **派工／評分** 兩支腳本隨本 skill 附帶，複製到 `scripts/` 後依 repo 調整 env
+- **派工／評分／台帳統計** 三支腳本隨本 skill 附帶，複製到 `scripts/` 後依 repo 調整 env
   （`OC_GATE_CMD` 指向本 repo 的機械 gate；`OC_BIN` 指向你的 subagent CLI）。
 - **台帳／模板／協議** 三份文件在首次運作時 scaffold（見 SKILL.md 的 Adopt 流程）。
 
