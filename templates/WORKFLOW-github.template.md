@@ -12,9 +12,7 @@ bullet that lists the commands, and keeps the rest of the bullet.
 `{{IF_BILINGUAL: <text>}}`: a keep-or-delete region for `bilingual.enabled`. With it false,
 delete the whole marker together with the space before it. With it true, keep the text and drop
 only the markers.
-NOTE: initially a structural mirror of the GitLab variant; since validated end-to-end in a real
-adoption (bootstrap through multiple tagged releases, including a CI-runner migration). Treat
-deviations found in your own use as bugs to report upstream.
+Deviations found in your own use are bugs to report upstream.
 BILINGUAL dual-language external replies apply ONLY when config bilingual.enabled == true.
 `gh` appears here because this is the GitHub platform doc — it is the ONLY doc allowed to name it.
 Harness-neutral otherwise: never name a specific agent product or model.
@@ -29,7 +27,7 @@ Rendered copies keep the Template-Source lines in a comment at the top of the fi
 This document is the authoritative GitHub workflow rule for anyone (human or agent) working in this repo. Read it before touching issues, branches, commits, or PRs. It complements `README.md` and `AGENTS.md` (code/scope/test discipline) — this file focuses on the issue → branch → commit → pull request (PR) → review loop. Assume the reader is new and has no chat history. All commands run from the repo root.
 
 CI runners executing this repo's pipelines: {{CI_RUNNERS}} <!-- ci-runners: {{CI_RUNNERS}} -->
-Single source of truth: `agentic-mode/config.json` (`ci.runners`). To change runners, change the config **and** this line in the same PR — the doc gate verifies the marker against config.
+Single source of truth: `agentic-mode/config.json` (`ci.runners`). To change runners, change the config **and** this line in the same PR.
 
 ## 0. Iron Rules (apply in every context)
 
@@ -63,7 +61,6 @@ EOF
 
 **Style:**
 - Match the issue author's language in the reply. {{IF_BILINGUAL: reply in the author's language.}}
-- Each comment is self-contained; do not assume the reader saw the previous one.
 - Cite code as `path/to/file:LINE` so the reviewer can click through.
 - Give concrete evidence — commit SHA, fingerprint, measured numbers — not "much faster" / "looks fine."
 - Do not reference "the plan" — the user cannot see plan-mode content.

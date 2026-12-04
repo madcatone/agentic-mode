@@ -26,7 +26,7 @@ Rendered copies keep the Template-Source lines in a comment at the top of the fi
 This document is the authoritative GitLab workflow rule for anyone (human or agent) working in this repo. Read it before touching issues, branches, commits, or MRs. It complements `README.md` and `AGENTS.md` (code/scope/test discipline) — this file focuses on the issue → branch → commit → merge request (MR) → review loop. Assume the reader is new and has no chat history. All commands run from the repo root.
 
 CI runners executing this repo's pipelines: {{CI_RUNNERS}} <!-- ci-runners: {{CI_RUNNERS}} -->
-Single source of truth: `agentic-mode/config.json` (`ci.runners`). To change runners, change the config **and** this line in the same PR — the doc gate verifies the marker against config.
+Single source of truth: `agentic-mode/config.json` (`ci.runners`). To change runners, change the config **and** this line in the same PR.
 
 ## 0. Iron Rules (apply in every context)
 
@@ -63,7 +63,6 @@ EOF
 
 **Style:**
 - Match the issue author's language in the reply. {{IF_BILINGUAL: reply in the author's language.}}
-- Each comment is self-contained; do not assume the reader saw the previous one.
 - Cite code as `path/to/file:LINE` so the reviewer can click through.
 - Give concrete evidence — commit SHA, fingerprint, measured numbers — not "much faster" / "looks fine."
 - Do not reference "the plan" — the user cannot see plan-mode content.
@@ -151,7 +150,7 @@ Run the repo's real commands from AGENTS Development Commands, e.g.:
 # Docs coherence gate:
 python3 scripts/check_agentic_docs.py --config agentic-mode/config.json
 ```
-**All green is the only "done."** Claim tests pass only after you see the passing summary. A command that already failed before this change is reported, and does not count against it.
+**All green is the only "done."** A command that already failed before this change is reported, and does not count against it.
 
 ### Docs sync checklist (every behavior change)
 - [ ] REQUIREMENTS — append an iteration-history entry {{IF_BILINGUAL: one per language track, kept in lock-step}}.
@@ -254,7 +253,6 @@ glab mr note create <N> --resolvable=false -m "$(cat <<'EOF'
 EOF
 )"
 ```
-Note: `glab mr note <N> -m` is deprecated — use `glab mr note create <N> -m`. Add `--resolvable=false` to informational summary notes.
 
 ## 6.c LGTM
 - Reading `LGTM` means the code quality is accepted; no further review needed.
