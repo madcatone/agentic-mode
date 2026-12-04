@@ -73,24 +73,24 @@ rules (a review canon, a defect taxonomy) take precedence over this playbook.**
 - **多（scope creep）**：diff 裡有票沒要求的行為。**release/merge 載體 MR 是重災區**——逐 hunk 讀 diff，不看標題。
 - **錯**：看起來實作了但語意不對——對照票的重現步驟與期望行為逐條核。
 
-**bug-fix 類變更加一條查核——root cause**：變更是否**指認 root cause**（修法對準成因，而非只壓症狀）。未指認 → 開 finding 要求補指認（要求說清成因，不是要求重寫修法）——成因未動，同型缺陷會再發，票等於沒修完。
+**bug-fix 類變更加一條查核——root cause**：變更是否**指認 root cause**（修法對準成因，而非只壓症狀）。缺 root-cause 指認 → 開 finding 要求補指認（說清成因即可，修改幅度由作者定）——成因保持原樣時，同型缺陷會再發，票等於沒修完。
 
 ## 4. Finding 格式（DoD）
 
 每條 finding：**`檔案:行號` ＋ 一句缺陷描述 ＋ 具體失效情境（什麼輸入 → 什麼錯誤結果）＋ severity ＋ `CONFIRMED`／`PLAUSIBLE` 標記 ＋ `introduced`／`pre-existing` 標記**。報告**第一行＝計數行**：**「共 N 個 finding：X 個 CONFIRMED／Y 個 PLAUSIBLE／Z 個 pre-existing」**（總計形式）——信心與起源是兩個正交維度，Z 計的是前兩項裡屬既有碼者；X 只計**經獨立複核同意**的 CONFIRMED（見「CONFIRMED 須他驗」）。計數行形式依報告形態擇用：**單軸報告**以**軸別形式**開頭（「Standards 軸共 N 個 finding：…」）；**聚合報告**以**總計形式**開頭（各軸計數行隨後）**或**各軸計數行並列開頭——兩者皆合規（§5）。找不到問題就回報「無 finding」＋檢查過哪些面向。
 
-**severity 判準**：severity 評級前必答一題——**這條路徑存在的目的，在 finding 成立時還達成嗎？** 靜默擊敗改動自身目的的缺陷（例：修復的核心路徑實際 no-op）＝ **Major**，即使不崩潰、不損毀資料——「不崩潰」不是「low」的理由。
+**severity 判準**：severity 評級前必答一題——**這條路徑存在的目的，在 finding 成立時還達成嗎？** 靜默擊敗改動自身目的的缺陷（例：修復的核心路徑實際 no-op）＝ **Major**，即使表面運作正常——表面運作正常是嚴重度誤判的來源，降級理由必須來自路徑目的仍達成。
 
 **CONFIRMED／PLAUSIBLE 釘死**：hinge 在「可能／或許」上的 finding **不得直接交卷**——先在 repo 裡找具體證據做一次值的 trace（UT fixtures／mocks，grep 症狀關鍵字如錯誤碼；票附件 log；raw payload），把它釘成 CONFIRMED 或排除。一次具體 trace 的成本遠低於漏報一個 Major；真的找不到證據才保留 PLAUSIBLE，且必附一行**升級條件**——缺哪個證據、補上什麼操作能把它升為 CONFIRMED。（實例：「id 可能為空」用 repo 內建的錯誤碼 fixture 走一遍即變「恆為空」。）
 
-**CONFIRMED 須他驗**：證據充分只是入場券——finding 要標 CONFIRMED，還須**經獨立複核**：由未產出該 finding 的 fresh-context verifier 對照 `檔案:行號` 證據與失效情境重驗並同意（§5 聚合時執行）。**沒有獨立複核條件時（例如單人環境），verdict 上限只能是 PLAUSIBLE**——自查不等於他驗，作者自認的「已證實」不算證實。
+**CONFIRMED 須他驗**：證據充分只是入場券——finding 要標 CONFIRMED，還須**經獨立複核**：由 finding 作者以外的 fresh-context verifier 對照 `檔案:行號` 證據與失效情境重驗並同意（§5 聚合時執行）。**獨立複核條件缺席時（例如單人環境），verdict 上限是 PLAUSIBLE**——自查屬於自查；他驗才算證實。
 
 **introduced／pre-existing 標記**：以對 base 的 diff 與 `git blame` 對照認定——`introduced`＝本變更引入；`pre-existing`＝既有碼、此 diff 之前就存在。pre-existing **照報**（決策者該知道問題在），但**不擋 merge、不算作者失誤**；建議處置是**另開票**，不是在本 PR 逼修。
 
 **root cause（bug-fix 類變更）**：Spec 軸的 root-cause 查核（§3）結果要列在報告裡——變更指認的成因是什麼、修法對準成因還是只壓症狀；未指認即開 finding 要求補指認。
 
 - ✅ 正例：`lookup.ts:42 [CONFIRMED] 查表 key 大小寫不符——來源 enum 成員為大寫、查表用小寫 key，當輸入含大寫字面值時查落空、fallback 直接把原字串輸出到使用者可見層。`
-- ❌ 反例：「整體程式碼品質不錯，建議加強錯誤處理。」——不可定位、不可重現，視同沒審。
+- ❌ 反例：「整體程式碼品質不錯，建議加強錯誤處理。」——缺定位、缺重現，視同漏審。
 
 ## 5. 執行形態
 
@@ -98,7 +98,7 @@ rules (a review canon, a defect taxonomy) take precedence over this playbook.**
 - 主對話**聚合**兩份報告——**不合併、不重排、不跨軸挑贏家**，兩份並列呈報。
 - **聚合後、出報告前：獨立複核每個候選 CONFIRMED**（§4 他驗條件）——由未產出該 finding 的 fresh-context verifier 對照 `檔案:行號` 證據與失效情境重驗，只回「同意／不同意＋一句理由」；不同意者降為 PLAUSIBLE 並在報告保留其理由。計數行的 X 只計複核同意者。
 - **每軸報告以計數行開頭**（§4）——聚合呈報時計數行置於最前，兩種形式皆合規：各軸計數行並列開頭，或總計計數行開頭、各軸行隨後（§4 消歧）——決策者先看到規模（confirmed／plausible／pre-existing 各多少），再讀細節。
-- **兩軸獨立命中同一位置＝高訊號事件**：聚合者不得只並列呈報，必須對該位置做**第三次合軸檢查**——把 Spec 軸的目標套到 Standards 軸的機制上，重問 §4 那題（goal-defeat），必要時派一個 mini verify。這不是跨軸重排名（不合併、不重排的原則不變），是對交會點的加驗。
+- **兩軸獨立命中同一位置＝高訊號事件**：聚合者不得只並列呈報，必須對該位置做**第三次合軸檢查**——把 Spec 軸的目標套到 Standards 軸的機制上，重問 §4 那題（goal-defeat），必要時派一個 mini verify。這是對交會點的加驗；「合併、重排」的禁令照舊，加驗結果僅用於重查該位置。
 - 任一軸的輸入壞掉（票抓不到、diff 空、ref 解不出）在**派工前**就擋下，不要讓 agent 各自撞牆。
 
 ## 6. 回流（審查產出不是終點）
@@ -145,7 +145,7 @@ mkdir -p "$(dirname "$LEDGER")"; touch "$LEDGER"; echo "$LEDGER"
    `printf '%s\n' "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"target\":\"…\",\"hash\":\"…\",\"summary\":\"…\",\"note\":\"…\"}" >> "$LEDGER"`
    hash 算法：`printf '%s' "<留言全文>" | shasum -a 256 | cut -c1-12`（Linux 用 `sha256sum`）。
 
-**恢復情境（重進時怎麼走）**：第一步是定錨後立刻讀 ledger（§1 最後一條），**先於派工**——包含使用者說「某一軸重跑一次」的情況：ledger 有記錄就只重跑審查、不重貼。「貼了但還沒 append」是唯一會漏記的窗口——ledger 存在但該票沒記錄時，貼之前先讀票的既有 comments 確認沒有自己貼的同內容，有就補寫 ledger 並跳過。
+**恢復情境（重進時怎麼走）**：第一步是定錨後立刻讀 ledger（§1 最後一條），**先於派工**——包含使用者說「某一軸重跑一次」的情況：ledger 有記錄就只重跑審查、略過重貼。「貼出後、ledger 記錄前」是唯一會漏記的窗口——ledger 存在且該票缺記錄時，貼之前先讀票的既有 comments 檢查有無自己貼過的同內容：有就補寫 ledger 並跳過。
 
 ## 8. 多輪收斂與 class 升華
 
@@ -161,8 +161,8 @@ mkdir -p "$(dirname "$LEDGER")"; touch "$LEDGER"; echo "$LEDGER"
 
 ## 9. 審查深度分級
 
-鐵則：**深度由變更的 blast radius 決定，不由作者偏好決定；不確定時取更深一級。** 三級：
+鐵則：**深度由變更的 blast radius 決定（作者偏好零權重）；拿捏在兩級之間時，取更深一級。** 三級：
 
 - **Quick**——小、可逆、低 blast radius 的變更：Spec 軸照跑，Standards 軸只做高訊號檢查（本地正典的敏感類、Duplicated Code）。Quick 省的是**覆蓋範圍**，不是證據標準——finding 格式與 verdict 規則（§4）不降級。
 - **Standard**——預設：全流程，兩軸全開。
-- **Deep**——漏一個 bug 代價高的區域：付費、認證、資料遷移、CI/release 設定。兩軸全開，且 **root-cause 查核（§3）必做**（不因變更非 bug-fix 類而略過）、**全部 CONFIRMED 候選強制獨立複核**（§5 那步不可省）。
+- **Deep**——漏一個 bug 代價高的區域：付費、認證、資料遷移、CI/release 設定。兩軸全開，且 **root-cause 查核（§3）必做**（變更屬於 feature 類時同樣必做）、**全部 CONFIRMED 候選強制獨立複核**（§5 那步不可省）。

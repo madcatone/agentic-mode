@@ -118,7 +118,7 @@ After the report, offer to apply the rewrites. If the user accepts:
 - Lint the writing, not the logic. If a step seems technically wrong (a wrong command, a wrong API), flag it once as a separate note outside the findings — that is a review comment, not a lint finding.
 - Preserve the author's voice in rewrites. Fix the ambiguity; do not flatten the style.
 - Do not apply STE's 900-word approved vocabulary. Agents handle rich vocabulary well. The controlled part is structure and ambiguity, not word choice.
-- This playbook's own file follows its own rules: `python3 scripts/doc_lint.py DOC-LINTER.md` reports zero violations. If you find a violation in this file, tell the user.
+- This playbook's own file follows its own rules: CI runs `scripts/doc_lint.py` on it on every push and reports zero violations. If you find a violation in this file, tell the user.
 
 ---
 
@@ -309,7 +309,7 @@ Apply the rule catalog only.
 Flag these when they appear in an instruction sentence. In explanatory prose they are acceptable.
 
 <!-- doc-lint:ignore-start the two lists below are the patterns themselves -->
-**English**: might, may (as "perhaps"), could, should ideally, ideally, if possible, if needed, as needed, as appropriate, when appropriate, appears to, seems to, generally, usually, typically, try to, attempt to, consider doing, it might be necessary, feel free to, prefer (when the rule is mandatory).
+**English**: might, may (as "perhaps"), could, should ideally, ideally, if possible, if needed, as needed, as appropriate, when appropriate, appears to, seems to, generally, usually, typically, try to, attempt, consider, it might be necessary, feel free to, prefer (when the rule is mandatory).
 
 **中文**: 可能、或許、視情況、必要時、如有需要、適當地、適時、盡量、儘可能、原則上、基本上、一般來說、通常、似乎、看起來、考慮、建議可以、應該要(當作「大概要」使用時)。
 <!-- doc-lint:ignore-end -->

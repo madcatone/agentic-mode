@@ -346,6 +346,6 @@ Bundle-root `log.md`:
   conformant; add frontmatter to record facts, never to look thorough.
 - Do not fabricate trust. `verified` entries, `usage_count` values, and the
   `human:` prefix must name things that actually happened.
-- This playbook's own file follows the doc-linter's rules:
-  `python3 scripts/doc_lint.py OKF-DOC-STYLE.md` reports zero violations. If
+- This playbook's own file follows the doc-linter's rules: CI runs
+  `scripts/doc_lint.py` on it on every push and reports zero violations. If
   you find one, tell the user.

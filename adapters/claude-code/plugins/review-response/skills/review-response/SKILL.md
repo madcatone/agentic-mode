@@ -23,7 +23,7 @@ rules take precedence over this playbook.**
 
 被審者側的六步流程與措辭規則。目標：**不盲從、不諂媚、不硬拗**——每則回饋先查證，再採納或有據反駁。
 
-**啟動規則（重進時的第一步，不可跳）**：動手前先讀 §8 的 ledger 檔。**ledger 已存在＝這個 MR 曾處理到一半**——先把已貼清單列出來、與 API 抓回的 thread 全集對帳，已貼的一律跳過，只處理剩下的。沒讀過 ledger 就不准貼任何 comment。
+**啟動規則（重進時的第一步，不可跳）**：動手前先讀 §8 的 ledger 檔。**ledger 已存在＝這個 MR 曾處理到一半**——先把已貼清單列出來、與 API 抓回的 thread 全集對帳，已貼的一律跳過，只處理剩下的。讀過 ledger 是貼 comment 的先決條件。
 
 ## 1. 六步（不可跳 VERIFY）
 
@@ -84,9 +84,9 @@ rules take precedence over this playbook.**
 
 ## 8. 貼出前：人類閘 ＋ 已貼 ledger
 
-對外 comment **不可逆、且 API 沒有唯一性約束**——重貼一次不會報錯，只會讓同一條 thread 多出一則一字不差的回覆，對所有 watcher 可見。
+對外 comment **不可逆，且 API 缺唯一性約束**。重貼一次照樣報成功，結果是同一條 thread 多出一則逐字相同的回覆，對所有 watcher 可見。
 
-**人類閘（先草稿、後送出）**：所有回覆先產成草稿**一次列給使用者看**（每則標 `thread id ＋ 回覆全文`），**使用者明確說送出才 POST**。沒有這句話就停在草稿，不要邊寫邊貼。
+**人類閘（先草稿、後送出）**：所有回覆先產成草稿**一次列給使用者看**（每則標 `thread id ＋ 回覆全文`），**使用者明確說送出才 POST**。這句話缺席時一律停在草稿，避免邊寫邊貼。
 
 **ledger 路徑**（放 repo 外、跨 session 可推導；`<host>` 與 `<project-path>` 取自 `git remote get-url origin`，路徑分隔的 `/` 換成 `-`）。狀態根目錄取 `AGENT_STATE_HOME`，未設定時預設 `~/.agent-state`——**一個環境只挑一次、之後不再改**，冪等性靠這個路徑穩定：
 
@@ -115,10 +115,10 @@ mkdir -p "$(dirname "$LEDGER")"; touch "$LEDGER"; echo "$LEDGER"
 
 **每則回覆的三步，順序不可換**：
 
-1. **貼前查 ledger**——`mkdir -p "$(dirname "$LEDGER")"; touch "$LEDGER"; grep -Fc '"target":"<discussion_id>"' "$LEDGER" || true`（`|| true` 不可省：grep 查無結果時印 `0` 但 exit 1，會被誤讀成指令失敗）。印出非 0 就**跳過這則**，並在收尾說明「已於 `<ts>` 貼過」。若 target 命中但 hash 不同（回覆內容後來改過）→ **停下來問使用者**要不要補貼，不要自行再貼一則。
+1. **貼前查 ledger**——`mkdir -p "$(dirname "$LEDGER")"; touch "$LEDGER"; grep -Fc '"target":"<discussion_id>"' "$LEDGER" || true`（`|| true` 必須保留：grep 結果為 0 筆時印 `0` 但 exit 1，會被誤讀成指令失敗）。印出非 0 就**跳過這則**，並在收尾說明「已於 `<ts>` 貼過」。若 target 命中但 hash 不同（回覆內容後來改過）→ **停下來問使用者**；補貼與否由使用者決定，自行再貼屬於違規。
 2. **POST**（位置依 §7）。
 3. **貼完立刻 append**（同一輪就寫，不要等整批做完）：
    `printf '%s\n' "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"target\":\"…\",\"hash\":\"…\",\"summary\":\"…\",\"note\":\"…\"}" >> "$LEDGER"`
    hash 算法：`printf '%s' "<回覆全文>" | shasum -a 256 | cut -c1-12`（Linux 用 `sha256sum`）。
 
-**恢復情境（重進時怎麼走）**：第一步永遠是算出上面的 ledger 路徑並讀它，第二步才是抓 thread 全集對帳。「POST 成功但還沒 append」是唯一會漏記的窗口——所以這輪若是恢復（ledger 已存在且未處理完），對**尚未記錄**的 thread 在貼之前先 `GET .../discussions/:discussion_id`，看最後一則 note 是不是自己貼的同內容：是就補寫 ledger 並跳過，不要重貼。
+**恢復情境（重進時怎麼走）**：第一步永遠是算出上面的 ledger 路徑並讀它，第二步才是抓 thread 全集對帳。「POST 成功、ledger 記錄前」是唯一會漏記的窗口——所以這輪若是恢復（ledger 已存在、處理仍在半途），對**缺記錄**的 thread 在貼之前先 `GET .../discussions/:discussion_id`，看最後一則 note 是否為自己貼的同內容：是就補寫 ledger 並跳過。
