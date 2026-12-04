@@ -6,6 +6,70 @@ the tag date.
 
 ## [Unreleased]
 
+## [1.5.0] — 2026-12-04
+
+### Added
+
+- `playbooks/scripts/commit_msg_lint.py`: every mechanical rule of
+  `playbooks/COMMIT-MESSAGES.md` (format, type allowlist, ticket/scope,
+  subject and body limits, footer deny-list) as a checker with
+  `--selftest`; the playbook keeps the semantic adjudications.
+- `playbooks/scripts/review_ledger.py`: `derive`/`check`/`append` for the
+  cross-session review ledger. TWO-AXIS-REVIEW §7 and REVIEW-RESPONSE §8
+  now call the script instead of carrying copy-paste sed/grep/printf
+  blocks; the ledger contract had existed four times in the repo.
+- team-kit `eng/observer-redlines.sh`: PreToolUse deny hook for the
+  observer red lines (explicit target, forbidden server commands), with
+  17 fixtures in the eng test suite.
+- commander `scripts/oc-ledger-stats.py`: circuit-breaker and graduation
+  verdicts computed from `LEDGER.md`.
+- `doc_lint.py` detects ten more catalog rules (T2, S4, D-SK2/3, D-CM2,
+  D-HO1/3, D-RB1–3) and a technical-writing type (TW1–TW7), plus a
+  `--check-report` mode that validates lint/review reports against the
+  playbook's report contract; selftest 71 cases.
+- `detect_global_claude.py` emits machine verdicts (`length_verdict`,
+  `pointer_findings`, `secret_pattern` rows); the skill's severity tables
+  shrank to pointers; selftest 100 checks.
+- TypeScript best-practices skill ships `references/eslint.config.js`
+  implementing its mechanical table rows.
+- Checker `checks.path_crossref`: paths and `file.md#heading` citations in
+  gate-relevant docs must exist, with a glob allowlist. Five fire-demo
+  cases (x1–x5) prove it; the suite grows to 62 cases. This closes the gap
+  RUNBOOK itself used to admit ("the checker checks neither").
+- `check_template_renders.py` pins four header states (no-entry-point,
+  no-tests, no-runtime-placeholders, light-profile): each header
+  paragraph's references must match surviving template-body anchors.
+- CI: doc-lint all five playbooks on every push; sweep tracked files for
+  `__pycache__`/`.venv`/example runtime `tasks.json`.
+
+### Changed
+
+- Deduplicated ~16KB of canon prose behind machinery that now enforces it:
+  RUNBOOK's config-schema section is a pointer to
+  `checker/config.example.json` + the checker docstring (facts only the
+  prose carried moved into the docstring first); doctrine precedence and
+  anti-patterns tables collapsed; co-op profile table single-homed;
+  template headers keep one `Template-Source` marker line (history lives
+  in git); adapters vendoring single-homed; commander INCONCLUSIVE rule
+  and dispatch thresholds single-homed; WORKFLOW templates shed
+  canon-restating asides (cross-platform merge refused by the whole-file
+  distribution contract).
+- Root `AGENTS.md` 9.7KB → 4.2KB: the minimal form adopted per a blinded
+  3×3 ablation (full/domain-only/minimal; medians 86/86/85; pre-registered
+  prune rule keeps larger text only at ≥+2). The dropped judgment sections
+  stay covered by the operator's global instruction file.
+
+### Fixed
+
+- 14 double-negation sentences and one self-certainty condition in
+  TWO-AXIS-REVIEW and REVIEW-RESPONSE now lint clean under the repo's own
+  doc-linter.
+- The self-lint claims in DOC-LINTER and OKF-DOC-STYLE pointed at commands
+  that cannot run from the vendored skill directories; they now point at
+  CI, which actually runs them.
+- The English hedge list prose in DOC-LINTER had drifted from
+  `doc_lint.py`'s `EN_HEDGES`; both sides now agree.
+
 ## [1.4.0] — 2026-12-01
 
 ### Added
