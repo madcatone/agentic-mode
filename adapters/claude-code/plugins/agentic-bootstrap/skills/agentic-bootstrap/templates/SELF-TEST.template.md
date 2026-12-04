@@ -37,6 +37,9 @@ It enforces, from `agentic-mode/config.json`:
 - **Line limit** — the generated `{{AGENTS_PATH}}` stays within `checks.line_limits`.
 - **Neutrality / harness-neutrality** — the configurable forbidden-token sweep (`checks.deny_words`, `checks.harness_neutrality`) over docs/examples, honoring `agentic-gate: allow` markers.
 - **Layer presence** — every doc path declared under `docs` in the config exists.
+- **Path cross-references** — every bundle-relative path a governed doc cites
+  (the docs listed under `checks.path_crossref.docs`) resolves to an existing
+  file; `checks.path_crossref.allow` exempts a cited path by glob.
 
 Run it until it exits clean before touching the manual rows. **CI:** platform is `{{CI_PLATFORM}}`; when not `none`, this command runs on every change.
 
