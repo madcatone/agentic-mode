@@ -45,9 +45,10 @@ cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // ""')
 [ -n "$cmd" ] || exit 0
 
 # Segment-split so a compound command cannot smuggle a forbidden herdr pair
-# past a first-segment-only scan. Order matters: && and || fold to ; first,
-# then ( ) ; | ` $( all split segments.
-work=$(printf '%s' "$cmd" | sed -e 's/&&/;/g' -e 's/||/;/g' -e 's/(/;/g' -e 's/)/;/g' -e 's/;/\n/g' -e 's/|/\n/g' -e 's/`/\n/g' -e 's/\$(/\n/g')
+# past a first-segment-only scan. Splitting at every separator char (& ( ) ; | `)
+# segments strictly finer than shell parsing would, so nothing can hide; tr is
+# used instead of sed because BSD sed renders a replacement \n as a literal n.
+work=$(printf '%s' "$cmd" | tr '&();|`' '\n\n\n\n\n\n')
 
 scan_segment() {
   herdr_idx=0
