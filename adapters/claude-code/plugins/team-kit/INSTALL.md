@@ -18,7 +18,7 @@ team-kit/
 │   ├── coder/                   # 實作 worker（verify 通過才收工）
 │   ├── reviewer/                # 兩軸唯讀審查（含 references/ 三檔）
 │   └── fortify/                 # 安全預檢（含 references/data-flow.md）
-├── eng/                         # verify.sh、verify-on-stop.sh、reviewer-git-only.sh＋tests/
+├── eng/                         # verify.sh、三個 hook 腳本（見「Hook 掛載」）＋tests/
 └── agents/                      # agent 定義「範本」——安裝時複製並替換佔位符
 ```
 
@@ -37,9 +37,9 @@ skill 之間的引用一律是**相對於 skill 目錄**的路徑（如 `../../r
 
 ## 前置依賴
 
-- **jq**：`eng/` 三個腳本都以 jq 解析 JSON——`verify.sh` 讀 `team-kit.json`、
+- **jq**：`eng/` 四個腳本都以 jq 解析 JSON——`verify.sh` 讀 `team-kit.json`、
   `verify-on-stop.sh` 解析 hook payload 並組裝 block 決定 JSON、`reviewer-git-only.sh`
-  解析 tool 呼叫 payload。**macOS 預設不附 jq**；安裝前先 `command -v jq` 確認，
+  與 `observer-redlines.sh` 各解析 tool 呼叫 payload 並組裝 deny 決定 JSON。**macOS 預設不附 jq**；安裝前先 `command -v jq` 確認，
   homebrew 使用者 `brew install jq` 即可（執行檔落在 homebrew 前綴的 `bin/`——
   前綴隨機型而異，以 `brew --prefix` 查得，該目錄須在 PATH 上）。
   jq 缺席時 stop 閘門**大聲失效**：對 stderr 發警告、hook-log 記
@@ -66,6 +66,33 @@ skill 之間的引用一律是**相對於 skill 目錄**的路徑（如 `../../r
    `<TEAM_KIT_DIR>` → `~/.claude/team-kit` 所在的絕對路徑、
    `<TEAM_KIT_ENG>` → 該目錄下的 `eng`。
 
+## Hook 掛載
+
+| hook | 事件 | 掛載方式 |
+|---|---|---|
+| `verify-on-stop.sh` | SubagentStop | 隨 `agents/coder.md` 範本內建——複製範本、替換佔位符即掛上 |
+| `reviewer-git-only.sh` | PreToolUse | 隨 `agents/code-reviewer.md`／`agents/fortify.md` 範本內建——同上 |
+| `observer-redlines.sh` | PreToolUse（matcher `Bash`） | observer 是使用者 session 內手動啟動的 skill，沒有 agent 範本可帶 hook——掛進 observer 所在 harness 的 settings（專案 `.claude/settings.json` 或使用者層）：
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "sh <TEAM_KIT_ENG>/observer-redlines.sh" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+`<TEAM_KIT_ENG>` 依佔位符規則換成 `eng/` 絕對路徑。掛上後，observer 的 §6 機器可判
+紅線（禁 `herdr server stop`／`herdr workspace close`、`herdr agent`／`pane` 動詞須
+顯式 target）由 hook 擋下；hook 未掛時紅線只剩 SKILL.md §6 的文字約束。
+
 ## 專案端與執行期狀態
 
 - **專案 verify**：被驗專案的根目錄放 `team-kit.json`
@@ -76,5 +103,5 @@ skill 之間的引用一律是**相對於 skill 目錄**的路徑（如 `../../r
 
 ## 測試
 
-`sh eng/tests/run-tests.sh`——fixture 驅動，涵蓋兩個 hook 腳本的每個決定分支與
-verify.sh 端到端＋設定檔驗證（109 案）；測試以環境變數注入狀態根，不碰個人目錄。
+`sh eng/tests/run-tests.sh`——fixture 驅動，涵蓋三個 hook 腳本的每個決定分支與
+verify.sh 端到端＋設定檔驗證（126 案）；測試以環境變數注入狀態根，不碰個人目錄。

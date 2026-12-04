@@ -6,6 +6,24 @@ the tag date.
 
 ## [Unreleased]
 
+### Fixed
+
+- team-kit `eng/observer-redlines.sh` segments commands with `tr` instead of
+  `sed 's/;/\n/g'` — BSD sed (macOS) renders a replacement `\n` as a literal
+  `n`, which would break the compound-command segmentation that stops a
+  forbidden herdr pair from hiding inside a compound command.
+- team-kit `INSTALL.md` now has a "Hook 掛載" section (mount table for all
+  three hook scripts, with the settings.json snippet for
+  `observer-redlines.sh`), counts four jq-dependent scripts and 126 test
+  cases, and observer SKILL.md §6 points at the hook. Previously the new hook
+  shipped undocumented.
+- Every plugin whose content changed in v1.5.0 has its version bumped to
+  1.5.0 (previously only `agentic-bootstrap` did) — installed users now
+  receive the updated team-kit, commander, doc-linter, global-claude, pstack,
+  two-axis-review, review-response, okf-doc-style, and gcm plugins.
+- The SELF-TEST template §A enumerates the checker's path-crossref class,
+  which v1.5.0 made default-on but the template's check-class list omitted.
+
 ## [1.5.0] — 2026-12-04
 
 ### Added

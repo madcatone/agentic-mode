@@ -149,6 +149,8 @@ observer 被 `/loop` 驅動（loop 本身是 harness 內建，不歸本 skill �
 5. **只動自建物件**：不關閉非自己建立的 pane／workspace；不碰非本 observer 派工目標的 agent（它們在使用者的既有 session 裡工作）。
 6. **禁用指令**：`herdr server stop`、`herdr workspace close`（任何形式）——一律不執行。
 
+機器可判的第 2、6 條由 `eng/observer-redlines.sh`（PreToolUse hook，matcher `Bash`；掛法見 kit 的 INSTALL.md「Hook 掛載」）強制：hook 擋下的呼叫不用再判斷，hook 未掛時本節文字仍是唯一防線——第 1、3、4、5 條 hook 判不了，照樣靠你。
+
 ## 7. herdr 契約
 
 指令語義、欄位、危險操作總表見 [`references/herdr-contract.md`](references/herdr-contract.md)
