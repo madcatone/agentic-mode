@@ -50,7 +50,7 @@ Name a skill directly. Read the skill before you recommend it, and give one exam
 | Bring a verification skill and its feature map back in line with the app | `/maintain-verification-skill` |
 | Formally verify a race, invariant, or other property that tests rarely reach | `/create-formal-verification-skill` |
 | Bring a formal verification back in line after the code it covers changed | `/maintain-formal-verification-skill` |
-| Draw a TLA+ model as a Mermaid statechart and report the shortest path to each broken rule | `/statechart` |
+| Draw a TLA+ model or a Lean 4 proof as Mermaid charts, and report the shortest path to each broken rule or unproven gap | `/statechart` |
 | Vet a performance number before reporting or acting on it | `/benchmark-checklist` |
 | Run a large or cross-cutting change, or one to review after stepping away | `/figure-it-out` |
 | Find their way around this pack | `/poteto-help` |

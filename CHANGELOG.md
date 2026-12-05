@@ -8,6 +8,17 @@ the tag date.
 
 ### Added
 
+- pstack resync to upstream 0.15.51 (commit `aa9d1df`): `statechart` gains
+  the Lean 4 proof-compilation subsystem (`scripts/lean/`) and upstream's
+  TS test suite (402 pass, 1 Node-version-dependent failure); poteto-help's
+  statechart routing row names Lean 4; the pstack plugin bumps to 1.6.0.
+  Upstream's new `/no-prose` skill is skipped: it duplicates the team-kit
+  run-prompt-evals skill and references `poteto-mode/playbooks/eval.md`,
+  which this plugin does not vendor. See THIRD-PARTY-NOTICE.md for the
+  port record.
+
+### Added
+
 - team-kit skill `run-prompt-evals`: the four-phase blinded-ablation protocol
   for proving which agent-facing text earns its context window (inventory +
   Restates/Mechanical/Judgment classification, machinery first then delete,
