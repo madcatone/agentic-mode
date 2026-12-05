@@ -55,6 +55,12 @@ sh adapters/claude-code/plugins/team-kit/eng/tests/run-tests.sh
 python3 -m py_compile adapters/claude-code/plugins/global-claude/skills/global-claude/scripts/detect_global_claude.py && python3 adapters/claude-code/plugins/global-claude/skills/global-claude/scripts/detect_global_claude.py --selftest
 ```
 
+- Byte-compile the prompt-eval scorecard and run its selftest (must exit 0):
+
+```bash
+python3 -m py_compile adapters/claude-code/plugins/team-kit/skills/run-prompt-evals/scripts/scorecard.py && python3 adapters/claude-code/plugins/team-kit/skills/run-prompt-evals/scripts/scorecard.py --selftest
+```
+
 - Sweep for leftover template placeholders in the example (prints `clean` and exits 0 only when grep exits 1; a match or a grep error fails):
 
 ```bash

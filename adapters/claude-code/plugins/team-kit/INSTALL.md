@@ -1,6 +1,7 @@
 # team-kit 安裝（INSTALL）
 
 本 plugin 是 team-kit 的**正典來源**：四個角色 skill（observer／coder／reviewer／fortify）、
+一個方法論 skill（run-prompt-evals：指令文字盲測消融結帳，附 scorecard 腳本）、
 規範（`rules/team-rules.md`）、hook 腳本（`eng/`）、狀態面契約（`STATE-CONTRACT.md`）與
 agent 定義**範本**（`agents/`）。個人目錄裡的安裝（例：`~/.claude/team-kit`）是本範本的
 實例——升級方向一律「改這裡 → 重新安裝」，不逆向手改安裝目錄。
@@ -17,7 +18,8 @@ team-kit/
 │   ├── observer/                # 純 dispatcher（含 references/herdr-contract.md）
 │   ├── coder/                   # 實作 worker（verify 通過才收工）
 │   ├── reviewer/                # 兩軸唯讀審查（含 references/ 三檔）
-│   └── fortify/                 # 安全預檢（含 references/data-flow.md）
+│   ├── fortify/                 # 安全預檢（含 references/data-flow.md）
+│   └── run-prompt-evals/        # 指令文字盲測消融結帳（含 scripts/scorecard.py）
 ├── eng/                         # verify.sh、三個 hook 腳本（見「Hook 掛載」）＋tests/
 └── agents/                      # agent 定義「範本」——安裝時複製並替換佔位符
 ```
@@ -48,9 +50,9 @@ skill 之間的引用一律是**相對於 skill 目錄**的路徑（如 `../../r
 
 ## 安裝方式一：Claude Code plugin
 
-1. 經 marketplace 安裝本 plugin（`/plugin install team-kit@agentic-mode`）——四個 skill
-   由 plugin 機制載入（observer 供 `/observer` 手動啟動；三個 worker skill 由派工
-   prompt 以路徑指名載入）。
+1. 經 marketplace 安裝本 plugin（`/plugin install team-kit@agentic-mode`）——五個 skill
+   由 plugin 機制載入（observer 與 run-prompt-evals 由使用者手動啟動；三個 worker skill
+   由派工 prompt 以路徑指名載入）。
 2. 把 `agents/` 內三個範本複製到該 harness 的 agent 定義目錄（Claude Code：
    `~/.claude/agents/`），並把 `<TEAM_KIT_DIR>`／`<TEAM_KIT_ENG>` 換成**實際安裝位置**
    的絕對路徑（或自訂安裝位置的路徑）。未替換佔位符的 hook 掛不上、路徑讀不到。

@@ -6,6 +6,16 @@ the tag date.
 
 ## [Unreleased]
 
+### Added
+
+- team-kit skill `run-prompt-evals`: the four-phase blinded-ablation protocol
+  for proving which agent-facing text earns its context window (inventory +
+  Restates/Mechanical/Judgment classification, machinery first then delete,
+  pre-registered prune rule over A/B/C conditions with 3 isolated replicates,
+  transcript leak audit, blinded grading, scorecard verdict), with the
+  mechanical half shipped as `scripts/scorecard.py` (score / sanitize /
+  --selftest); selftest wired into CI and the root Development Commands.
+
 ## [1.5.1] — 2026-12-05
 
 ### Fixed
