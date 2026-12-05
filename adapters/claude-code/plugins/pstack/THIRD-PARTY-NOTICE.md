@@ -3,9 +3,26 @@
 The 45 skills in `skills/` of this plugin come from the pstack collection
 published at https://github.com/cursor/plugins/tree/main/pstack (repository
 `https://github.com/cursor/plugins`, path `pstack/`). This copy is taken from
-commit `9e278fe4d4ecd8bfe98b1b79bf4be662efb338cc`, which ships upstream plugin
-version 0.15.48. They are used under the MIT license reproduced verbatim at
+commit `aa9d1df938adff9da71d626b13e8c7901370f8ef`, which ships upstream plugin
+version 0.15.51. They are used under the MIT license reproduced verbatim at
 the end of this file.
+
+## Port record for the 0.15.51 resync (2026-12-05)
+
+- `statechart`: scripts synced verbatim from upstream, including the new
+  `scripts/lean/` subsystem (Lean 4 proof compilation: Extract.lean, ir,
+  passes, backends, pipeline) and the upstream TS test suite. The suite runs
+  on Node >= 23 (`node --test test/*.test.ts`, fast-check dependency): 402
+  pass, 1 environment-dependent failure (the `view module that throws null`
+  case expects the error text of a different Node; the assertion compares
+  Node's internal ESM error format). `SKILL.md` and `references/render.md`
+  re-ported through the local adaptation pass (flag stripped, one stacked
+  negation rewritten); doc-lint reports 0 violations.
+- `poteto-help`: the statechart routing row updated for Lean 4. Upstream's
+  other changes all advertise the new upstream skill `/no-prose`, which this
+  port skips: it duplicates the team-kit `run-prompt-evals` skill this repo
+  already ships, and a verbatim copy would reference
+  `poteto-mode/playbooks/eval.md`, which this plugin does not vendor.
 
 ## Included skills
 
