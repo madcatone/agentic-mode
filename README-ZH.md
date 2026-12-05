@@ -152,7 +152,7 @@ marketplace 即可安裝十二個 plugin 中的任意子集——每個都獨立
 | `commander` | 可實跑的 per-repo 派工評分迴圈：憲章、回報協議、任務模板、派工與評分腳本、台帳 scaffold。 | plugin 目錄本身（self-canonical） |
 | `idea-to-spec` | 規格合成 skill：一次性批次訪談、規模三級 triage、12 節 SPEC 模板。 | plugin 目錄本身（self-canonical） |
 | `pstack` | 45 個第三方工程 skill（MIT）：24 個設計／執行原則，加上 21 個工作流 skill（architect、arena、benchmark-checklist、blast-radius、create-formal-verification-skill、create-verification-skill、figure-it-out、in-your-own-words、interrogate、ketchup、ketchup-video、maintain-formal-verification-skill、maintain-verification-skill、poteto-help、reframe、sharpen、statechart、tdd、technical-writing、typescript-best-practices、unslop）。 | plugin 目錄本身（self-canonical；第三方，MIT 授權） |
-| `team-kit` | 四角色 worker kit：observer（純派工者）、coder（實作＋SubagentStop verify 閘門）、reviewer（兩軸唯讀審查）、fortify（安全預檢）——附 team-rules 正典、hook 腳本與狀態面契約。 | plugin 目錄本身（self-canonical；見其 STATE-CONTRACT.md） |
+| `team-kit` | 四角色 worker kit：observer（純派工者）、coder（實作＋SubagentStop verify 閘門）、reviewer（兩軸唯讀審查）、fortify（安全預檢）——加 run-prompt-evals（指令文字盲測消融結帳），附 team-rules 正典、hook 腳本與狀態面契約。 | plugin 目錄本身（self-canonical；見其 STATE-CONTRACT.md） |
 | `global-claude` | 檢查或建立使用者全域的 Claude Code 指示檔（`~/.claude/CLAUDE.md`，或已設定時的 `$CLAUDE_CONFIG_DIR/CLAUDE.md`）。以 `/global-claude` 叫用。 | plugin 目錄本身（self-canonical） |
 
 commit／審查慣例每個團隊偏好不同，所以做成可選 plugin 與政策可覆寫的 playbook，而非併入
