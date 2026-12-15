@@ -3,7 +3,7 @@
 The 45 skills in `skills/` of this plugin come from the pstack collection
 published at https://github.com/cursor/plugins/tree/main/pstack (repository
 `https://github.com/cursor/plugins`, path `pstack/`). This copy is taken from
-commit `aa9d1df938adff9da71d626b13e8c7901370f8ef`, which ships upstream plugin
+commit `aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb`, which ships upstream plugin
 version 0.15.51. They are used under the MIT license reproduced verbatim at
 the end of this file.
 
