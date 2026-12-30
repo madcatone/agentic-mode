@@ -6,7 +6,7 @@ Usage:
     goals_check.py --selftest
 
 Ledger format (owned by the project-goals skill, ../SKILL.md): each goal is
-a `###` section carrying the four field lines (Predicate, Reading,
+a `###` section carrying the three field lines (Predicate, Reading,
 Limiter) and exactly one labeled shell fence (```shell / ```sh / ```bash)
 whose content is the measure. The script runs every measure from the
 caller's cwd and fails on a goal whose measure exits nonzero or prints
@@ -28,13 +28,32 @@ FIELDS = ("Predicate:", "Reading:", "Limiter:")
 def split_goals(text):
     """Split a ledger into (heading, body) per `###` section.
 
-    A `#`, `##` or `###` heading ends the current goal, so a trailing
-    prose section is never swallowed into the last goal's body.
+    Line-based and fence-aware: a heading (`#` to `###`) ends the current
+    goal only when it sits outside a fenced block, so a `#` shell comment
+    inside a measure fence cannot split a goal, and a trailing prose
+    section never joins the last goal's body.
     """
-    return [
-        (m.group(1).strip(), m.group(2))
-        for m in re.finditer(r"(?ms)^### (.+?)\n(.*?)(?=^#{1,3} |\Z)", text)
-    ]
+    goals = []
+    heading = None
+    body = []
+    in_fence = False
+    for line in text.splitlines():
+        m = re.match(r"^(#{1,3}) (.+)$", line) if not in_fence else None
+        if m:
+            if heading is not None:
+                goals.append((heading, "\n".join(body)))
+                heading = None
+            if len(m.group(1)) == 3:
+                heading = m.group(2).strip()
+                body = []
+            continue
+        if re.match(r"^```", line):
+            in_fence = not in_fence
+        if heading is not None:
+            body.append(line)
+    if heading is not None:
+        goals.append((heading, "\n".join(body)))
+    return goals
 
 
 def measure_command(body):
@@ -145,13 +164,16 @@ def selftest():
         )
         trailing_section = (
             "### Theta\n\nPredicate: p.\n\n```shell\nprintf 'reading 9\\n'\n```\n\nReading: r.\n\nLimiter: l.\n\n"
-            "## Notes\n\nTrailing prose with a bare fence:\n\n```\necho stray\n```\n"
+            "## Notes\n\nTrailing prose with a labeled fence:\n\n```shell\necho stray\n```\n"
+        )
+        shell_comment = (
+            "### Kappa\n\nPredicate: p.\n\n```shell\n# a comment\nprintf 'reading 13\\n'\n```\n\nReading: r.\n\nLimiter: l.\n"
         )
         missing_field = (
             "### Iota\n\nPredicate: p.\n\n```shell\nprintf 'reading 11\\n'\n```\n\nLimiter: l.\n"
         )
         with open(fixture, "w", encoding="utf-8") as fh:
-            fh.write(good + bad_no_block + bad_fails + bad_empty + two_blocks + bare_fence + trailing_section + missing_field)
+            fh.write(good + bad_no_block + bad_fails + bad_empty + two_blocks + bare_fence + trailing_section + shell_comment + missing_field)
         results = check_ledger(fixture, tmp)
         assert results is not None
         got = {h: ok for h, ok, _, _ in results}
@@ -163,6 +185,7 @@ def selftest():
             "Epsilon": False,
             "Zeta": True,
             "Theta": True,
+            "Kappa": True,
             "Iota": False,
         }
         assert got == expected, got

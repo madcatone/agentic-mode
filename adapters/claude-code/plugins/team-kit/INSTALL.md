@@ -4,7 +4,7 @@
 四個方法論 skill（run-prompt-evals：指令文字盲測消融結帳，附 scorecard 腳本；
 design-principles：原則 vault 的收錄／轉向／修剪；project-goals：目標帳本，
 每個子系統一則可否證 predicate＋可執行 measure＋讀數＋限制者，附 goals_check.py；
-empirical-research：以實證檢視新需求，讀前兩者的 vault 當 grounding）、
+empirical-research：以實證檢視新需求，讀原則 vault 與目標帳本當 grounding）、
 規範（`rules/team-rules.md`）、hook 腳本（`eng/`）、狀態面契約（`STATE-CONTRACT.md`）與
 agent 定義**範本**（`agents/`）。個人目錄裡的安裝（例：`~/.claude/team-kit`）是本範本的
 實例——升級方向一律「改這裡 → 重新安裝」，不逆向手改安裝目錄。
