@@ -61,6 +61,12 @@ python3 -m py_compile adapters/claude-code/plugins/global-claude/skills/global-c
 python3 -m py_compile adapters/claude-code/plugins/team-kit/skills/run-prompt-evals/scripts/scorecard.py && python3 adapters/claude-code/plugins/team-kit/skills/run-prompt-evals/scripts/scorecard.py --selftest
 ```
 
+- Byte-compile the goal-ledger checker and run its selftest (must exit 0):
+
+```bash
+python3 -m py_compile adapters/claude-code/plugins/team-kit/skills/project-goals/scripts/goals_check.py && python3 adapters/claude-code/plugins/team-kit/skills/project-goals/scripts/goals_check.py --selftest
+```
+
 - Sweep for leftover template placeholders in the example (prints `clean` and exits 0 only when grep exits 1; a match or a grep error fails):
 
 ```bash

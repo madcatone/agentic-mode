@@ -8,6 +8,19 @@ the tag date.
 
 ### Added
 
+- team-kit adds three methodology skills inspired by poteto's published
+  practice: design-principles (a committed `guidance/principles.md` vault —
+  earning bar, steering by name, audit and prune; contested text exits only
+  through a run-prompt-evals ablation), project-goals (a committed
+  `guidance/goals.md` ledger — one falsifiable predicate, one runnable
+  measure command, a dated reading, and a named limiter per subsystem;
+  measures proved runnable by the new `scripts/goals_check.py`, with a
+  selftest wired into CI), and empirical-research (examine a new
+  requirement by running, not debating: premises, the run-can-settle vs
+  preference split, pre-registered bars, smallest deciding experiments,
+  verdicts plus open preferences grounded in the principles vault and the
+  goal ledger). The team-kit plugin bumps to 1.6.0 so installed copies
+  receive the new skills.
 - pstack resync to upstream 0.15.51 (commit `aa9d1df`): `statechart` gains
   the Lean 4 proof-compilation subsystem (`scripts/lean/`) and upstream's
   TS test suite (402 pass, 1 Node-version-dependent failure); poteto-help's
