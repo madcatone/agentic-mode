@@ -57,7 +57,7 @@ skill 之間的引用一律是**相對於 skill 目錄**的路徑（如 `../../r
 ## 安裝方式一：Claude Code plugin
 
 1. 經 marketplace 安裝本 plugin（`/plugin install team-kit@agentic-mode`）——八個 skill
-   由 plugin 機制載入（observer 與三個方法論 skill 由使用者手動啟動；三個 worker skill
+   由 plugin 機制載入（observer 與四個方法論 skill 由使用者手動啟動；三個 worker skill
    由派工 prompt 以路徑指名載入）。
 2. 把 `agents/` 內三個範本複製到該 harness 的 agent 定義目錄（Claude Code：
    `~/.claude/agents/`），並把 `<TEAM_KIT_DIR>`／`<TEAM_KIT_ENG>` 換成**實際安裝位置**

@@ -6,10 +6,11 @@ Usage:
     goals_check.py --selftest
 
 Ledger format (owned by the project-goals skill, ../SKILL.md): each goal is
-a `###` section carrying exactly one fenced shell block (the measure) and a
-`Reading:` line. The script runs every measure from the caller's cwd and
-fails on a goal whose measure exits nonzero or prints nothing. It never
-judges the number; the judgment stays with the reader.
+a `###` section carrying the four field lines (Predicate, Reading,
+Limiter) and exactly one labeled shell fence (```shell / ```sh / ```bash)
+whose content is the measure. The script runs every measure from the
+caller's cwd and fails on a goal whose measure exits nonzero or prints
+nothing. It never judges the number; the judgment stays with the reader.
 """
 
 from __future__ import annotations
@@ -21,22 +22,32 @@ import subprocess
 import sys
 from pathlib import Path
 
+FIELDS = ("Predicate:", "Reading:", "Limiter:")
+
 
 def split_goals(text):
-    """Split a ledger into (heading, body) per `###` section."""
+    """Split a ledger into (heading, body) per `###` section.
+
+    A `#`, `##` or `###` heading ends the current goal, so a trailing
+    prose section is never swallowed into the last goal's body.
+    """
     return [
         (m.group(1).strip(), m.group(2))
-        for m in re.finditer(r"(?ms)^### (.+?)\n(.*?)(?=^### |\Z)", text)
+        for m in re.finditer(r"(?ms)^### (.+?)\n(.*?)(?=^#{1,3} |\Z)", text)
     ]
 
 
 def measure_command(body):
-    """Return (cmd, err): the one non-empty fenced block in a goal body."""
-    blocks = [b for b in re.findall(r"(?ms)```(?:shell|sh|bash)?\n(.*?)```", body) if b.strip()]
+    """Return (cmd, err): the one labeled shell fence in a goal body.
+
+    Unlabeled fences carry no measure, so quoting multi-line measure
+    output in a bare fence cannot be mistaken for a second measure.
+    """
+    blocks = [b for b in re.findall(r"(?ms)```(?:shell|sh|bash)\n(.*?)```", body) if b.strip()]
     if len(blocks) == 1:
         return blocks[0].strip(), None
     if not blocks:
-        return None, "no fenced measure block"
+        return None, "no labeled shell fence (```shell) with the measure"
     return None, f"{len(blocks)} measure blocks, want exactly 1"
 
 
@@ -70,6 +81,10 @@ def check_ledger(path, cwd):
         return None
     results = []
     for heading, body in goals:
+        missing = [f for f in FIELDS if f not in body]
+        if missing:
+            results.append((heading, False, "", f"missing field line(s): {', '.join(f[:-1] for f in missing)}"))
+            continue
         cmd, err = measure_command(body)
         if cmd is None:
             results.append((heading, False, "", err))
@@ -101,7 +116,6 @@ def main(argv):
 def selftest():
     """Prove parse, pass and fail classification on temp fixtures."""
     with tempfile.TemporaryDirectory() as tmp:
-        tmp = tmp
         fixture = os.path.join(tmp, "goals.md")
         good = (
             "### Alpha\n\n"
@@ -109,26 +123,49 @@ def selftest():
             "```shell\n"
             "printf 'reading 42\\n'\n"
             "```\n\n"
-            "Reading: 2026-12-30 reading 42.\n"
+            "Reading: 2026-12-30 reading 42.\n\n"
+            "Limiter: none known.\n"
         )
         bad_no_block = (
-            "### Beta\n\nPredicate: whatever.\n\nReading: none.\n"
+            "### Beta\n\nPredicate: whatever.\n\nReading: none.\n\nLimiter: none.\n"
         )
         bad_fails = (
-            "### Gamma\n\n```shell\nexit 3\n```\n"
+            "### Gamma\n\nPredicate: p.\n\n```shell\nexit 3\n```\n\nReading: r.\n\nLimiter: l.\n"
         )
         bad_empty = (
-            "### Delta\n\n```shell\ntrue\n```\n"
+            "### Delta\n\nPredicate: p.\n\n```shell\ntrue\n```\n\nReading: r.\n\nLimiter: l.\n"
         )
         two_blocks = (
-            "### Epsilon\n\n```shell\necho a\n```\n\n```shell\necho b\n```\n"
+            "### Epsilon\n\nPredicate: p.\n\n```shell\necho a\n```\n\n```shell\necho b\n```\n\nReading: r.\n\nLimiter: l.\n"
+        )
+        bare_fence = (
+            "### Zeta\n\nPredicate: p.\n\n"
+            "```\necho raw\n```\n\n"
+            "```shell\nprintf 'reading 7\\n'\n```\n\nReading: r.\n\nLimiter: l.\n"
+        )
+        trailing_section = (
+            "### Theta\n\nPredicate: p.\n\n```shell\nprintf 'reading 9\\n'\n```\n\nReading: r.\n\nLimiter: l.\n\n"
+            "## Notes\n\nTrailing prose with a bare fence:\n\n```\necho stray\n```\n"
+        )
+        missing_field = (
+            "### Iota\n\nPredicate: p.\n\n```shell\nprintf 'reading 11\\n'\n```\n\nLimiter: l.\n"
         )
         with open(fixture, "w", encoding="utf-8") as fh:
-            fh.write(good + bad_no_block + bad_fails + bad_empty + two_blocks)
+            fh.write(good + bad_no_block + bad_fails + bad_empty + two_blocks + bare_fence + trailing_section + missing_field)
         results = check_ledger(fixture, tmp)
         assert results is not None
         got = {h: ok for h, ok, _, _ in results}
-        assert got == {"Alpha": True, "Beta": False, "Gamma": False, "Delta": False, "Epsilon": False}, got
+        expected = {
+            "Alpha": True,
+            "Beta": False,
+            "Gamma": False,
+            "Delta": False,
+            "Epsilon": False,
+            "Zeta": True,
+            "Theta": True,
+            "Iota": False,
+        }
+        assert got == expected, got
         print("selftest ok")
         return 0
 

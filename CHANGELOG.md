@@ -18,7 +18,9 @@ the tag date.
   selftest wired into CI), and empirical-research (examine a new
   requirement by running, not debating: premises, the run-can-settle vs
   preference split, pre-registered bars, smallest deciding experiments,
-  verdicts plus open preferences grounded in the two vaults).
+  verdicts plus open preferences grounded in the principles vault and the
+  goal ledger). The team-kit plugin bumps to 1.6.0 so installed copies
+  receive the new skills.
 - pstack resync to upstream 0.15.51 (commit `aa9d1df`): `statechart` gains
   the Lean 4 proof-compilation subsystem (`scripts/lean/`) and upstream's
   TS test suite (402 pass, 1 Node-version-dependent failure); poteto-help's
